@@ -444,8 +444,8 @@
         <div class="form-group">
           <label for="boardSize">黒板の大きさ</label>
           <select id="boardSize">
-            <option value="0.28">小（約28%）</option>
-            <option value="0.33" selected>標準（約33%・見本準拠）</option>
+            <option value="0.26">小（約26%）</option>
+            <option value="0.29140625" selected>標準（約29.1%・ぴろ見本準拠）</option>
             <option value="0.38">大（約38%）</option>
           </select>
         </div>
@@ -528,7 +528,7 @@
     numPrefix: '1',
     numSuffix: '1',
     freeText: '',
-    boardSize: '0.33',
+    boardSize: '0.29140625',
     boardColor: 'white'
   };
 
@@ -574,6 +574,8 @@
     saveFieldIds.forEach(id => {
       const el = document.getElementById(id);
       el.value = savedData[id] !== undefined ? savedData[id] : defaultValues[id];
+        // 旧版の標準サイズは見本準拠の新標準へ移行
+        if (id === 'boardSize' && savedData[id] === '0.33') el.value = '0.29140625';
     });
     updateTemplateUI();
   }
@@ -793,7 +795,7 @@
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
-    const baseH = baseW * 0.72;
+    const baseH = baseW * (279 / 373); // 見本は幅373px、高さ279px（1280x960基準）
 
     // 右下隅に余白なしで配置
     const bx = targetW - baseW;
@@ -809,9 +811,9 @@
     targetCtx.fillRect(0, 0, baseW, baseH);
 
     // 2. 細め二重縁取り（見本準拠）
-    const outerThick = Math.max(1.5, baseW * 0.0045);
-    const gap = Math.max(2.0, baseW * 0.0065);
-    const innerThin = Math.max(1.2, baseW * 0.0035);
+    const outerThick = Math.max(1.5, baseW * 0.0080); // 見本 約3px
+    const gap = Math.max(1.5, baseW * 0.0080); // 見本 約3px
+    const innerThin = Math.max(1.0, baseW * 0.0032); // 見本 約1.2px
 
     targetCtx.strokeStyle = theme.outerBorder;
     targetCtx.lineWidth = outerThick;
@@ -828,9 +830,9 @@
     targetCtx.strokeRect(innerX, innerY, innerW, innerH);
 
     // 行の高さ
-    const r1 = innerH * 0.165;
-    const r2 = innerH * 0.165;
-    const r3 = innerH * 0.670;
+    const r1 = baseW * (44 / 373); // 見本の第1行 約44px
+    const r2 = baseW * (34 / 373); // 見本の第2行 約34px
+    const r3 = innerH - r1 - r2;
 
     targetCtx.beginPath();
     targetCtx.moveTo(innerX, innerY + r1);
@@ -853,7 +855,7 @@
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
     const fontFamily = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif';
-    const baseFontSize = Math.max(11, baseW * 0.044);
+    const baseFontSize = Math.max(11, baseW * (14 / 373));
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
       if (!text) return;
@@ -872,11 +874,11 @@
       targetCtx.fillText(text, drawX, y + h / 2 + fontSize * 0.04, maxWidth);
     }
 
-    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.92);
-    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 0.96);
+    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.95);
+    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 1.0);
 
-    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.92);
-    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 0.96);
+    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.95);
+    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 1.0);
 
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
@@ -886,7 +888,7 @@
 
     freeLines.forEach((line, idx) => {
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
-      const fSize = isTemplateHeader ? baseFontSize * 1.18 : baseFontSize * 1.02;
+      const fSize = isTemplateHeader ? baseFontSize * 1.28 : baseFontSize * 1.02;
       targetCtx.font = `500 ${fSize}px ${fontFamily}`;
 
       const ly = freeTop + (fSize * 0.85) + (idx * lineHeight);
