@@ -376,7 +376,7 @@
         <button type="button" id="shutterBtn" class="btn btn-shutter">📸 撮影して保存</button>
       </div>
 
-      <p class="hint">※保存サイズ：960×1280（縦持ち標準・黒板右下余白なし）</p>
+      <p class="hint">※保存サイズ：1280×960（横長・黒板右下余白なし）</p>
     </div>
   </div>
 
@@ -444,9 +444,9 @@
         <div class="form-group">
           <label for="boardSize">黒板の大きさ</label>
           <select id="boardSize">
-            <option value="0.34">小（約34%）</option>
-            <option value="0.40" selected>標準（約40%）</option>
-            <option value="0.48">大（約48%）</option>
+            <option value="0.24">小（約24%）</option>
+            <option value="0.28" selected>標準（約28%）</option>
+            <option value="0.34">大（約34%）</option>
           </select>
         </div>
         <div class="form-group">
@@ -467,9 +467,9 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v11';
-  const OUT_PORTRAIT_W = 960;
-  const OUT_PORTRAIT_H = 1280;
+  const STORAGE_KEY = 'kokuban_tool_history_v12';
+  const OUT_W = 1280;
+  const OUT_H = 960;
 
   const tabCameraMode = document.getElementById('tabCameraMode');
   const tabPhotoMode = document.getElementById('tabPhotoMode');
@@ -528,7 +528,7 @@
     numPrefix: '1',
     numSuffix: '1',
     freeText: '',
-    boardSize: '0.40',
+    boardSize: '0.28',
     boardColor: 'white'
   };
 
@@ -693,7 +693,7 @@
     startCamera();
   });
 
-  // アスペクト比を維持しつつ中央クロップ（cover）でキャンバスに描画
+  // 縦長入力でも横長1280x960にぴったり収まるよう中央クロップして描画
   function drawSourceCover(targetCtx, source, srcW, srcH, dstW, dstH) {
     const srcRatio = srcW / srcH;
     const dstRatio = dstW / dstH;
@@ -712,17 +712,13 @@
   function renderCameraLoop() {
     if (currentMode !== 'camera' || !cameraStream) return;
     if (video.readyState >= 2) {
-      const isPortrait = video.videoHeight >= video.videoWidth;
-      const targetW = isPortrait ? OUT_PORTRAIT_W : OUT_PORTRAIT_H;
-      const targetH = isPortrait ? OUT_PORTRAIT_H : OUT_PORTRAIT_W;
-
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
+      if (canvas.width !== OUT_W || canvas.height !== OUT_H) {
+        canvas.width = OUT_W;
+        canvas.height = OUT_H;
       }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawSourceCover(ctx, video, video.videoWidth, video.videoHeight, canvas.width, canvas.height);
-      drawKokubanOverlay(ctx, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, OUT_W, OUT_H);
+      drawSourceCover(ctx, video, video.videoWidth, video.videoHeight, OUT_W, OUT_H);
+      drawKokubanOverlay(ctx, OUT_W, OUT_H);
     }
     animationFrameId = requestAnimationFrame(renderCameraLoop);
   }
@@ -748,17 +744,13 @@
 
   function drawPhotoFrame() {
     if (!loadedImage || currentMode !== 'photo') return;
-    const isPortrait = loadedImage.height >= loadedImage.width;
-    const targetW = isPortrait ? OUT_PORTRAIT_W : OUT_PORTRAIT_H;
-    const targetH = isPortrait ? OUT_PORTRAIT_H : OUT_PORTRAIT_W;
-
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
+    if (canvas.width !== OUT_W || canvas.height !== OUT_H) {
+      canvas.width = OUT_W;
+      canvas.height = OUT_H;
     }
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawSourceCover(ctx, loadedImage, loadedImage.width, loadedImage.height, canvas.width, canvas.height);
-    drawKokubanOverlay(ctx, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, OUT_W, OUT_H);
+    drawSourceCover(ctx, loadedImage, loadedImage.width, loadedImage.height, OUT_W, OUT_H);
+    drawKokubanOverlay(ctx, OUT_W, OUT_H);
   }
 
   function buildFreeAreaLines() {
