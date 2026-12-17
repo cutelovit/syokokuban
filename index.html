@@ -464,7 +464,7 @@
         </div>
       </div>
 
-      <!-- フォント切替（1の鋭角フック＋6の深いカーブ比較用・新候補） -->
+      <!-- フォント切替 -->
       <div class="form-group">
         <label for="boardFont">書体（フォント候補）</label>
         <select id="boardFont">
@@ -480,7 +480,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v20';
+  const STORAGE_KEY = 'kokuban_tool_history_v21';
   const OUT_W = 1280;
   const OUT_H = 960;
 
@@ -811,26 +811,23 @@
   function getSelectedFontStyle() {
     const key = document.getElementById('boardFont').value;
     if (key === 'sf_hiragino') {
-      // iOS標準システム英数字(SF Pro: 1の上部フックが鋭角で下棒なし) + ヒラギノ角ゴ
       return {
         family: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif',
         weight: '500'
       };
     } else if (key === 'inter_hiragino') {
-      // Webフォント(Inter: 1の上部フックが鋭角で下棒なし) + M PLUS 1
       return {
         family: '"Inter", "M PLUS 1", "Hiragino Sans", sans-serif',
         weight: '500'
       };
     }
-    // 候補3：ヒラギノ角ゴ（前回）
     return {
       family: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif',
       weight: '500'
     };
   }
 
-  // --- 小黒板の描画処理（履歴から算出した見本比率フォントサイズ 14.75px 基準＋新書体候補） ---
+  // --- 小黒板の描画処理（15.5px基準拡大＋自由記載欄1行目の上詰め配置） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
@@ -891,10 +888,10 @@
     targetCtx.lineTo(innerX + labelW, innerY + r1 + r2);
     targetCtx.stroke();
 
-    // 3. テキスト描画（14.2pxと15.2pxの中間実測値 14.75px 基準・ウェイト500・半角スペース圧縮）
+    // 3. テキスト描画（15.5px基準・ウェイト500・半角スペース圧縮）
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
-    const baseFontSize = Math.max(12, baseW * (14.75 / 373));
+    const baseFontSize = Math.max(12.5, baseW * (15.5 / 373));
 
     function fillTextTightSpaces(text, x, y, maxWidth) {
       if (!text.includes(' ')) {
@@ -940,7 +937,7 @@
 
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
-    const lineHeight = baseFontSize * 1.45;
+    const lineHeight = baseFontSize * 1.42;
     const leftPad = baseW * (2.6 / 373);
     targetCtx.textAlign = 'left';
 
@@ -949,7 +946,8 @@
       const fSize = isTemplateHeader ? baseFontSize * 1.24 : baseFontSize * 1.0;
       targetCtx.font = `${fontStyle.weight} ${fSize}px ${fontStyle.family}`;
 
-      const ly = freeTop + (fSize * 0.72) + (idx * lineHeight);
+      // 罫線（freeTop）に極限まで近づけて書き出す（0.72 → 0.56）
+      const ly = freeTop + (fSize * 0.56) + (idx * lineHeight);
       if (ly < freeTop + r3 - fSize * 0.3) {
         fillTextTightSpaces(line, innerX + leftPad, ly, innerW - leftPad * 2);
       }
