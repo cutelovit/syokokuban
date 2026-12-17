@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>電子小黒板 カメラ＆合成ツール</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@500;700&family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --primary: #0066cc;
@@ -376,7 +379,7 @@
         <button type="button" id="shutterBtn" class="btn btn-shutter">📸 撮影して保存</button>
       </div>
 
-      <p class="hint">※保存サイズ：1280×960 ／ 小黒板：372×279px（極細1px内線・下棒なし数字フォント）</p>
+      <p class="hint">※保存サイズ：1280×960（横長・黒板右下余白なし）</p>
     </div>
   </div>
 
@@ -397,7 +400,7 @@
       <!-- 項目2：建物名（デフォルト：空欄） -->
       <div class="form-group">
         <label for="buildingName">② 建物名</label>
-        <input type="text" id="buildingName" placeholder="例：みなみハイム">
+        <input type="text" id="buildingName" placeholder="例：〇〇ビル">
       </div>
 
       <!-- 項目3：自由記載枠 ＋ テンプレート機能 -->
@@ -439,14 +442,14 @@
         <textarea id="freeText" placeholder="例：照明器具交換状況 / 自由メモ"></textarea>
       </div>
 
-      <!-- 黒板デザイン微調整（実ピクセル指定） -->
+      <!-- 黒板デザイン微調整 -->
       <div class="row">
         <div class="form-group">
-          <label for="boardSize">黒板のサイズ（実ピクセル）</label>
+          <label for="boardSize">黒板の大きさ</label>
           <select id="boardSize">
-            <option value="320x240">小（320×240 px）</option>
-            <option value="372x279" selected>標準（372×279 px・見本準拠）</option>
-            <option value="400x300">大（400×300 px）</option>
+            <option value="0.26">小（約26%）</option>
+            <option value="0.29140625" selected>標準（約29.1%）</option>
+            <option value="0.38">大（約38%）</option>
           </select>
         </div>
         <div class="form-group">
@@ -467,7 +470,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v15';
+  const STORAGE_KEY = 'kokuban_tool_history_v13';
   const OUT_W = 1280;
   const OUT_H = 960;
 
@@ -528,7 +531,7 @@
     numPrefix: '1',
     numSuffix: '1',
     freeText: '',
-    boardSize: '372x279',
+    boardSize: '0.29140625',
     boardColor: 'white'
   };
 
@@ -573,11 +576,9 @@
 
     saveFieldIds.forEach(id => {
       const el = document.getElementById(id);
-      if (savedData[id] !== undefined && Array.from(el.options || []).some(o => o.value === savedData[id]) || (el.tagName !== 'SELECT' && savedData[id] !== undefined)) {
-        el.value = savedData[id];
-      } else {
-        el.value = defaultValues[id];
-      }
+      el.value = savedData[id] !== undefined ? savedData[id] : defaultValues[id];
+        // 旧設定の標準サイズ(33%)を新しい標準サイズへ移行
+        if (id === 'boardSize' && savedData[id] === '0.33') el.value = '0.29140625';
     });
     updateTemplateUI();
   }
@@ -793,10 +794,11 @@
     }
   }
 
-  // --- 小黒板の描画処理（ぴろの見本完全準拠：極細1px内線・全環境下棒なしフォント） ---
+  // --- 小黒板の描画処理（細め二重枠・右下余白なし） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
-    const sizeVal = document.getElementById('boardSize').value || '372x279';
-    const [baseW, baseH] = sizeVal.split('x').map(Number);
+    const scaleRatio = parseFloat(document.getElementById('boardSize').value);
+    const baseW = targetW * scaleRatio;
+    const baseH = baseW * (279 / 373); // 基準: 373x279px
 
     // 右下隅に余白なしで配置
     const bx = targetW - baseW;
@@ -811,10 +813,10 @@
     targetCtx.fillStyle = theme.bg;
     targetCtx.fillRect(0, 0, baseW, baseH);
 
-    // 2. ピクセル解析に基づく二重縁取り（外線2px / 隙間3px / 内線・罫線1px）
-    const outerThick = 2;
-    const gap = 3;
-    const innerThin = 1;
+    // 2. 細め二重縁取り（見本準拠）
+    const outerThick = Math.max(1.5, baseW * 0.008); // 約3px
+    const gap = Math.max(1.5, baseW * 0.008); // 約3px
+    const innerThin = Math.max(1.0, baseW * (2 / 373)); // 約2px（内側の枠線・罫線のみ調整）
 
     targetCtx.strokeStyle = theme.outerBorder;
     targetCtx.lineWidth = outerThick;
@@ -826,45 +828,43 @@
     const innerW = baseW - inset * 2;
     const innerH = baseH - inset * 2;
 
-    // 1px線をボケずにシャープに描画するため +0.5px 座標補正
     targetCtx.strokeStyle = theme.innerLine;
     targetCtx.lineWidth = innerThin;
-    targetCtx.strokeRect(innerX + 0.5, innerY + 0.5, innerW - 1, innerH - 1);
+    targetCtx.strokeRect(innerX, innerY, innerW, innerH);
 
-    // 行の高さ（ぴろの見本実測比率：工事名16.2% / 建物名16.2% / 自由枠67.6%）
-    const r1 = Math.round(innerH * 0.162);
-    const r2 = Math.round(innerH * 0.162);
+    // 行の高さ
+    const r1 = baseW * (44 / 373);
+    const r2 = baseW * (34 / 373);
     const r3 = innerH - r1 - r2;
 
     targetCtx.beginPath();
-    targetCtx.moveTo(innerX, innerY + r1 + 0.5);
-    targetCtx.lineTo(innerX + innerW, innerY + r1 + 0.5);
+    targetCtx.moveTo(innerX, innerY + r1);
+    targetCtx.lineTo(innerX + innerW, innerY + r1);
     targetCtx.stroke();
 
     targetCtx.beginPath();
-    targetCtx.moveTo(innerX, innerY + r1 + r2 + 0.5);
-    targetCtx.lineTo(innerX + innerW, innerY + r1 + r2 + 0.5);
+    targetCtx.moveTo(innerX, innerY + r1 + r2);
+    targetCtx.lineTo(innerX + innerW, innerY + r1 + r2);
     targetCtx.stroke();
 
-    // 縦罫線（ぴろの見本実測：ラベル幅約18.5%）
-    const labelW = Math.round(innerW * 0.185);
+    // 縦罫線
+    const labelW = innerW * 0.19;
     targetCtx.beginPath();
-    targetCtx.moveTo(innerX + labelW + 0.5, innerY);
-    targetCtx.lineTo(innerX + labelW + 0.5, innerY + r1 + r2);
+    targetCtx.moveTo(innerX + labelW, innerY);
+    targetCtx.lineTo(innerX + labelW, innerY + r1 + r2);
     targetCtx.stroke();
 
-    // 3. テキスト描画（数字「1」に下棒がつかないゴシック体優先＋細め400ウェイト）
+    // 3. テキスト描画（全環境で「1」に下棒がつかないゴシック体を優先）
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
-    const fontFamily = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif';
-    const scale = baseW / 372;
-    const baseFontSize = Math.round(16 * scale);
+    const fontFamily = '"Noto Sans JP", "M PLUS 1p", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif';
+    const baseFontSize = Math.max(11, baseW * (14 / 373));
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
       if (!text) return;
-      const fontSize = Math.round(baseFontSize * fontScale);
-      targetCtx.font = `400 ${fontSize}px ${fontFamily}`;
-      const margin = Math.round(7 * scale);
+      const fontSize = baseFontSize * fontScale;
+      targetCtx.font = `600 ${fontSize}px ${fontFamily}`;
+      const margin = baseW * 0.007; // 文字を左罫線へ約4px近づける
       const maxWidth = w - margin * 2;
 
       let drawX = x + margin;
@@ -874,28 +874,28 @@
       } else {
         targetCtx.textAlign = 'left';
       }
-      targetCtx.fillText(text, drawX, y + h / 2 + 1, maxWidth);
+      targetCtx.fillText(text, drawX, y + h / 2 + fontSize * 0.04, maxWidth);
     }
 
-    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.94);
-    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 0.98);
+    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.95);
+    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 1.0);
 
-    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.94);
-    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 0.98);
+    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.95);
+    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 1.0);
 
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
-    const lineHeight = Math.round(24 * scale);
-    const leftPad = Math.round(7 * scale);
+    const lineHeight = baseFontSize * 1.45;
+    const leftPad = baseW * 0.004; // 自由欄テキストを約5px左寄せ
     targetCtx.textAlign = 'left';
 
     freeLines.forEach((line, idx) => {
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
-      const fSize = isTemplateHeader ? Math.round(19 * scale) : Math.round(16 * scale);
-      targetCtx.font = `400 ${fSize}px ${fontFamily}`;
+      const fSize = isTemplateHeader ? baseFontSize * 1.28 : baseFontSize * 1.02;
+      targetCtx.font = `600 ${fSize}px ${fontFamily}`;
 
-      const ly = freeTop + Math.round(fSize * 0.85) + (idx * lineHeight);
-      if (ly < freeTop + r3 - 6) {
+      const ly = freeTop + (fSize * 0.60) + (idx * lineHeight); // 上へ約4.5px
+      if (ly < freeTop + r3 - fSize * 0.3) {
         targetCtx.fillText(line, innerX + leftPad, ly, innerW - leftPad * 2);
       }
     });
@@ -972,6 +972,12 @@
       saveCanvasImage();
     }
   });
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (currentMode === 'photo' && loadedImage) drawPhotoFrame();
+    });
+  }
 
   startCamera();
 </script>
