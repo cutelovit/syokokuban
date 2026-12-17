@@ -813,7 +813,7 @@
     // 2. 細め二重縁取り（見本準拠）
     const outerThick = Math.max(1.5, baseW * 0.008); // 約3px
     const gap = Math.max(1.5, baseW * 0.008); // 約3px
-    const innerThin = Math.max(1.0, baseW * 0.0032); // 約1.2px
+    const innerThin = Math.max(1.0, baseW * 0.0058); // 約2.2px（内側の枠線・罫線のみ調整）
 
     targetCtx.strokeStyle = theme.outerBorder;
     targetCtx.lineWidth = outerThick;
@@ -854,13 +854,13 @@
     // 3. テキスト描画
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
-    const fontFamily = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif';
+    const fontFamily = '"Noto Sans CJK JP", "Noto Sans JP", "Meiryo", "Yu Gothic", sans-serif';
     const baseFontSize = Math.max(11, baseW * (14 / 373));
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
       if (!text) return;
       const fontSize = baseFontSize * fontScale;
-      targetCtx.font = `500 ${fontSize}px ${fontFamily}`;
+      targetCtx.font = `600 ${fontSize}px ${fontFamily}`;
       const margin = baseW * 0.007; // 文字を左罫線へ約4px近づける
       const maxWidth = w - margin * 2;
 
@@ -889,7 +889,7 @@
     freeLines.forEach((line, idx) => {
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
       const fSize = isTemplateHeader ? baseFontSize * 1.28 : baseFontSize * 1.02;
-      targetCtx.font = `500 ${fSize}px ${fontFamily}`;
+      targetCtx.font = `600 ${fSize}px ${fontFamily}`;
 
       const ly = freeTop + (fSize * 0.60) + (idx * lineHeight); // 上へ約4.5px
       if (ly < freeTop + r3 - fSize * 0.3) {
