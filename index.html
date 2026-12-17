@@ -6,7 +6,7 @@
 <title>電子小黒板 カメラ＆合成ツール</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=M+PLUS+1:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=M+PLUS+1:wght@500;600&family=M+PLUS+2:wght@500;600&family=M+PLUS+1p:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --primary: #0066cc;
@@ -464,13 +464,14 @@
         </div>
       </div>
 
-      <!-- フォント切替 -->
+      <!-- フォント切替（英数字広め・和欧アキあり候補を追加） -->
       <div class="form-group">
         <label for="boardFont">書体（フォント候補）</label>
         <select id="boardFont">
-          <option value="sf_hiragino" selected>候補1（新）：SF Pro × ヒラギノ角ゴ（1の鋭角フック＋6深めカーブ）</option>
-          <option value="inter_hiragino">候補2（新）：Inter × M PLUS 1（鋭角1・Webフォント統一）</option>
-          <option value="hiragino">候補3：ヒラギノ角ゴ（前回の標準ゴシック）</option>
+          <option value="mplus2_wide" selected>候補1（新）：M PLUS 2（英数字広め・和欧アキあり・1下棒なし）</option>
+          <option value="hiragino_wide">候補2（新）：ヒラギノ丸ゴ／角ゴW3〜W6（単一和欧アキ・iOS標準）</option>
+          <option value="mplus1p_wide">候補3（新）：M PLUS 1p（英数字ゆったり幅・1下棒なし）</option>
+          <option value="sf_hiragino">候補4：SF Pro × ヒラギノ角ゴ（前回の標準）</option>
         </select>
       </div>
 
@@ -480,7 +481,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v21';
+  const STORAGE_KEY = 'kokuban_tool_history_v22';
   const OUT_W = 1280;
   const OUT_H = 960;
 
@@ -543,7 +544,7 @@
     freeText: '',
     boardSize: '0.29140625',
     boardColor: 'white',
-    boardFont: 'sf_hiragino'
+    boardFont: 'mplus2_wide'
   };
 
   let currentMode = 'camera';
@@ -810,24 +811,36 @@
 
   function getSelectedFontStyle() {
     const key = document.getElementById('boardFont').value;
-    if (key === 'sf_hiragino') {
+    if (key === 'mplus2_wide') {
+      // M PLUS 2：欧文・数字の横幅が広めで和欧境界に自然な空間が生まれ、1に下棒がない書体
       return {
-        family: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif',
-        weight: '500'
+        family: '"M PLUS 2", "Hiragino Sans", sans-serif',
+        weight: '500',
+        alnumGap: 0.08
       };
-    } else if (key === 'inter_hiragino') {
+    } else if (key === 'hiragino_wide') {
+      // 単一ヒラギノ指定（SF Proを挟まず、ヒラギノ単体で和欧間の自然なアキを出す設定）
       return {
-        family: '"Inter", "M PLUS 1", "Hiragino Sans", sans-serif',
-        weight: '500'
+        family: '"Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif',
+        weight: '500',
+        alnumGap: 0.10
+      };
+    } else if (key === 'mplus1p_wide') {
+      // M PLUS 1p：等幅に近いゆったりした英数字幅を持ち、LEDと工事の間が自然に空く書体
+      return {
+        family: '"M PLUS 1p", "Hiragino Sans", sans-serif',
+        weight: '500',
+        alnumGap: 0.06
       };
     }
     return {
-      family: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif',
-      weight: '500'
+      family: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif',
+      weight: '500',
+      alnumGap: 0
     };
   }
 
-  // --- 小黒板の描画処理（15.5px基準拡大＋自由記載欄1行目の上詰め配置） ---
+  // --- 小黒板の描画処理（英数字幅広め・和欧アキ書体対応） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
@@ -888,27 +901,43 @@
     targetCtx.lineTo(innerX + labelW, innerY + r1 + r2);
     targetCtx.stroke();
 
-    // 3. テキスト描画（15.5px基準・ウェイト500・半角スペース圧縮）
+    // 3. テキスト描画（15.7px基準・ウェイト500・和欧アキ＆スペース調整）
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
-    const baseFontSize = Math.max(12.5, baseW * (15.5 / 373));
+    const baseFontSize = Math.max(12.5, baseW * (15.7 / 373));
 
-    function fillTextTightSpaces(text, x, y, maxWidth) {
-      if (!text.includes(' ')) {
+    function drawFormattedText(text, x, y, maxWidth, fontSize) {
+      const hasSpace = text.includes(' ');
+      const hasAlnumBoundary = fontStyle.alnumGap > 0 && /([A-Za-z0-9])([^\x00-\x7F\s])|([^\x00-\x7F\s])([A-Za-z0-9])/.test(text);
+
+      if (!hasSpace && !hasAlnumBoundary) {
         targetCtx.fillText(text, x, y, maxWidth);
         return;
       }
+
       const spaceWidth = targetCtx.measureText(' ').width * 0.45;
-      const parts = text.split(' ');
+      const boundaryGap = fontSize * fontStyle.alnumGap;
+
+      // 半角スペースと和欧境界で分割して描画
+      const tokens = text.split(/( )/);
       let curX = x;
-      parts.forEach((part, i) => {
-        if (part) {
-          targetCtx.fillText(part, curX, y);
-          curX += targetCtx.measureText(part).width;
-        }
-        if (i < parts.length - 1) {
+
+      tokens.forEach((tok) => {
+        if (tok === '') return;
+        if (tok === ' ') {
           curX += spaceWidth;
+          return;
         }
+        // 英数字と全角文字の境界で分割
+        const subParts = tok.split(/(?<=[A-Za-z0-9])(?=[^\x00-\x7F])|(?<=[^\x00-\x7F])(?=[A-Za-z0-9])/);
+        subParts.forEach((sub, idx) => {
+          if (!sub) return;
+          targetCtx.fillText(sub, curX, y);
+          curX += targetCtx.measureText(sub).width;
+          if (idx < subParts.length - 1) {
+            curX += boundaryGap;
+          }
+        });
       });
     }
 
@@ -925,7 +954,7 @@
         targetCtx.fillText(text, x + w / 2, drawY, maxWidth);
       } else {
         targetCtx.textAlign = 'left';
-        fillTextTightSpaces(text, x + margin, drawY, maxWidth);
+        drawFormattedText(text, x + margin, drawY, maxWidth, fontSize);
       }
     }
 
@@ -946,10 +975,9 @@
       const fSize = isTemplateHeader ? baseFontSize * 1.24 : baseFontSize * 1.0;
       targetCtx.font = `${fontStyle.weight} ${fSize}px ${fontStyle.family}`;
 
-      // 罫線（freeTop）に極限まで近づけて書き出す（0.72 → 0.56）
       const ly = freeTop + (fSize * 0.56) + (idx * lineHeight);
       if (ly < freeTop + r3 - fSize * 0.3) {
-        fillTextTightSpaces(line, innerX + leftPad, ly, innerW - leftPad * 2);
+        drawFormattedText(line, innerX + leftPad, ly, innerW - leftPad * 2, fSize);
       }
     });
 
@@ -1028,8 +1056,8 @@
 
   if (document.fonts && document.fonts.load) {
     Promise.all([
-      document.fonts.load('500 18px "Inter"'),
-      document.fonts.load('500 18px "M PLUS 1"')
+      document.fonts.load('500 18px "M PLUS 2"'),
+      document.fonts.load('500 18px "M PLUS 1p"')
     ]).then(() => {
       if (currentMode === 'photo' && loadedImage) drawPhotoFrame();
     }).catch(() => {});
