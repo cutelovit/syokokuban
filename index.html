@@ -464,13 +464,13 @@
         </div>
       </div>
 
-      <!-- フォント切替（数字1の下棒なし・6の深いカーブ比較用） -->
+      <!-- フォント切替 -->
       <div class="form-group">
         <label for="boardFont">書体（フォント候補）</label>
         <select id="boardFont">
-          <option value="ibm" selected>候補1：IBM Plex Sans JP（1下棒なし・6深めカーブ・SemiBold）</option>
-          <option value="zen">候補2：Zen Kaku Gothic New（すっきりモダン・SemiBold相当）</option>
-          <option value="hiragino">候補3：ヒラギノ角ゴ / 端末標準ゴシック（1下棒なし）</option>
+          <option value="hiragino" selected>候補3：ヒラギノ角ゴ / 端末標準ゴシック（1下棒なし・見本準拠）</option>
+          <option value="ibm">候補1：IBM Plex Sans JP（1下棒なし・6深めカーブ）</option>
+          <option value="zen">候補2：Zen Kaku Gothic New（すっきりモダン）</option>
         </select>
       </div>
 
@@ -480,7 +480,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v17';
+  const STORAGE_KEY = 'kokuban_tool_history_v18';
   const OUT_W = 1280;
   const OUT_H = 960;
 
@@ -543,7 +543,7 @@
     freeText: '',
     boardSize: '0.29140625',
     boardColor: 'white',
-    boardFont: 'ibm'
+    boardFont: 'hiragino'
   };
 
   let currentMode = 'camera';
@@ -809,21 +809,21 @@
     if (key === 'zen') {
       return {
         family: '"Zen Kaku Gothic New", "IBM Plex Sans JP", "Hiragino Sans", sans-serif',
-        weight: '600'
+        weight: '500'
       };
-    } else if (key === 'hiragino') {
+    } else if (key === 'ibm') {
       return {
-        family: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "IBM Plex Sans JP", sans-serif',
-        weight: '600'
+        family: '"IBM Plex Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif',
+        weight: '500'
       };
     }
     return {
-      family: '"IBM Plex Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif',
-      weight: '600'
+      family: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "IBM Plex Sans JP", sans-serif',
+      weight: '500'
     };
   }
 
-  // --- 小黒板の描画処理（細め二重枠・右下余白なし・SemiBold 600・1280x960実寸基準） ---
+  // --- 小黒板の描画処理（image_ZscsgH.png ピクセル実測反映・候補3標準・ウェイト500・サイズ微調整） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
@@ -884,10 +884,10 @@
     targetCtx.lineTo(innerX + labelW, innerY + r1 + r2);
     targetCtx.stroke();
 
-    // 3. テキスト描画（1280x960実寸基準・SemiBold 600・サイズ拡大）
+    // 3. テキスト描画（画像実測に基づくウェイト500・サイズ13.4px換算）
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
-    const baseFontSize = Math.max(12, baseW * (14.6 / 373));
+    const baseFontSize = Math.max(11, baseW * (13.4 / 373));
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0, yOffsetPx = 0) {
       if (!text) return;
@@ -906,11 +906,11 @@
       targetCtx.fillText(text, drawX, y + h / 2 + yOffsetPx * (baseW / 373), maxWidth);
     }
 
-    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.95, 0.3);
-    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 1.0, 0.3);
+    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.94, 0.3);
+    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 0.98, 0.3);
 
-    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.95, 0.3);
-    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 1.0, 0.3);
+    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.94, 0.3);
+    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 0.98, 0.3);
 
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
@@ -920,7 +920,7 @@
 
     freeLines.forEach((line, idx) => {
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
-      const fSize = isTemplateHeader ? baseFontSize * 1.26 : baseFontSize * 1.02;
+      const fSize = isTemplateHeader ? baseFontSize * 1.24 : baseFontSize * 1.0;
       targetCtx.font = `${fontStyle.weight} ${fSize}px ${fontStyle.family}`;
 
       const ly = freeTop + (fSize * 0.72) + (idx * lineHeight);
@@ -1004,8 +1004,8 @@
 
   if (document.fonts && document.fonts.load) {
     Promise.all([
-      document.fonts.load('600 18px "IBM Plex Sans JP"'),
-      document.fonts.load('700 18px "Zen Kaku Gothic New"')
+      document.fonts.load('500 18px "IBM Plex Sans JP"'),
+      document.fonts.load('500 18px "Zen Kaku Gothic New"')
     ]).then(() => {
       if (currentMode === 'photo' && loadedImage) drawPhotoFrame();
     }).catch(() => {});
