@@ -444,9 +444,9 @@
         <div class="form-group">
           <label for="boardSize">黒板の大きさ</label>
           <select id="boardSize">
-            <option value="0.24">小（約24%）</option>
-            <option value="0.28" selected>標準（約28%）</option>
-            <option value="0.34">大（約34%）</option>
+            <option value="0.28">小（約28%）</option>
+            <option value="0.33" selected>標準（約33%・見本準拠）</option>
+            <option value="0.38">大（約38%）</option>
           </select>
         </div>
         <div class="form-group">
@@ -467,7 +467,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v12';
+  const STORAGE_KEY = 'kokuban_tool_history_v13';
   const OUT_W = 1280;
   const OUT_H = 960;
 
@@ -528,7 +528,7 @@
     numPrefix: '1',
     numSuffix: '1',
     freeText: '',
-    boardSize: '0.28',
+    boardSize: '0.33',
     boardColor: 'white'
   };
 
@@ -693,7 +693,6 @@
     startCamera();
   });
 
-  // 縦長入力でも横長1280x960にぴったり収まるよう中央クロップして描画
   function drawSourceCover(targetCtx, source, srcW, srcH, dstW, dstH) {
     const srcRatio = srcW / srcH;
     const dstRatio = dstW / dstH;
@@ -790,11 +789,11 @@
     }
   }
 
-  // --- 小黒板の描画処理（正位置・右下余白なし） ---
+  // --- 小黒板の描画処理（みなみハイム見本準拠：すっきり細め二重枠・右下余白なし） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
-    const baseH = baseW * 0.75;
+    const baseH = baseW * 0.72;
 
     // 右下隅に余白なしで配置
     const bx = targetW - baseW;
@@ -809,10 +808,10 @@
     targetCtx.fillStyle = theme.bg;
     targetCtx.fillRect(0, 0, baseW, baseH);
 
-    // 2. 二重縁取り
-    const outerThick = Math.max(2.5, baseW * 0.015);
-    const gap = Math.max(1.5, baseW * 0.006);
-    const innerThin = Math.max(1, baseW * 0.004);
+    // 2. 細め二重縁取り（見本準拠）
+    const outerThick = Math.max(1.5, baseW * 0.0045);
+    const gap = Math.max(2.0, baseW * 0.0065);
+    const innerThin = Math.max(1.2, baseW * 0.0035);
 
     targetCtx.strokeStyle = theme.outerBorder;
     targetCtx.lineWidth = outerThick;
@@ -844,7 +843,7 @@
     targetCtx.stroke();
 
     // 縦罫線
-    const labelW = innerW * 0.20;
+    const labelW = innerW * 0.19;
     targetCtx.beginPath();
     targetCtx.moveTo(innerX + labelW, innerY);
     targetCtx.lineTo(innerX + labelW, innerY + r1 + r2);
@@ -854,7 +853,7 @@
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
     const fontFamily = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif';
-    const baseFontSize = Math.max(10, baseW * 0.046);
+    const baseFontSize = Math.max(11, baseW * 0.044);
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
       if (!text) return;
@@ -887,7 +886,7 @@
 
     freeLines.forEach((line, idx) => {
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
-      const fSize = isTemplateHeader ? baseFontSize * 1.24 : baseFontSize * 1.05;
+      const fSize = isTemplateHeader ? baseFontSize * 1.18 : baseFontSize * 1.02;
       targetCtx.font = `500 ${fSize}px ${fontFamily}`;
 
       const ly = freeTop + (fSize * 0.85) + (idx * lineHeight);
