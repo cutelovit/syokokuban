@@ -480,7 +480,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v18';
+  const STORAGE_KEY = 'kokuban_tool_history_v19';
   const OUT_W = 1280;
   const OUT_H = 960;
 
@@ -823,7 +823,7 @@
     };
   }
 
-  // --- 小黒板の描画処理（image_ZscsgH.png ピクセル実測反映・候補3標準・ウェイト500・サイズ微調整） ---
+  // --- 小黒板の描画処理（サイズ拡大・半角スペース幅の圧縮による文字間詰め） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
@@ -884,10 +884,30 @@
     targetCtx.lineTo(innerX + labelW, innerY + r1 + r2);
     targetCtx.stroke();
 
-    // 3. テキスト描画（画像実測に基づくウェイト500・サイズ13.4px換算）
+    // 3. テキスト描画（サイズ拡大・ウェイト500・半角スペース幅の圧縮）
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
-    const baseFontSize = Math.max(11, baseW * (13.4 / 373));
+    const baseFontSize = Math.max(11.5, baseW * (14.2 / 373));
+
+    // 半角スペースがヒラギノ角ゴで広く空く現象を抑える描画ヘルパー
+    function fillTextTightSpaces(text, x, y, maxWidth) {
+      if (!text.includes(' ')) {
+        targetCtx.fillText(text, x, y, maxWidth);
+        return;
+      }
+      const spaceWidth = targetCtx.measureText(' ').width * 0.45;
+      const parts = text.split(' ');
+      let curX = x;
+      parts.forEach((part, i) => {
+        if (part) {
+          targetCtx.fillText(part, curX, y);
+          curX += targetCtx.measureText(part).width;
+        }
+        if (i < parts.length - 1) {
+          curX += spaceWidth;
+        }
+      });
+    }
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0, yOffsetPx = 0) {
       if (!text) return;
@@ -895,15 +915,15 @@
       targetCtx.font = `${fontStyle.weight} ${fontSize}px ${fontStyle.family}`;
       const margin = baseW * (3.2 / 373);
       const maxWidth = w - margin * 2;
+      const drawY = y + h / 2 + yOffsetPx * (baseW / 373);
 
-      let drawX = x + margin;
       if (align === 'center') {
         targetCtx.textAlign = 'center';
-        drawX = x + w / 2;
+        targetCtx.fillText(text, x + w / 2, drawY, maxWidth);
       } else {
         targetCtx.textAlign = 'left';
+        fillTextTightSpaces(text, x + margin, drawY, maxWidth);
       }
-      targetCtx.fillText(text, drawX, y + h / 2 + yOffsetPx * (baseW / 373), maxWidth);
     }
 
     drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.94, 0.3);
@@ -925,7 +945,7 @@
 
       const ly = freeTop + (fSize * 0.72) + (idx * lineHeight);
       if (ly < freeTop + r3 - fSize * 0.3) {
-        targetCtx.fillText(line, innerX + leftPad, ly, innerW - leftPad * 2);
+        fillTextTightSpaces(line, innerX + leftPad, ly, innerW - leftPad * 2);
       }
     });
 
