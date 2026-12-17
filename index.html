@@ -397,7 +397,7 @@
       <!-- 項目2：建物名（デフォルト：空欄） -->
       <div class="form-group">
         <label for="buildingName">② 建物名</label>
-        <input type="text" id="buildingName" placeholder="例：みなみハイム">
+        <input type="text" id="buildingName" placeholder="例：〇〇ビル">
       </div>
 
       <!-- 項目3：自由記載枠 ＋ テンプレート機能 -->
@@ -445,7 +445,7 @@
           <label for="boardSize">黒板の大きさ</label>
           <select id="boardSize">
             <option value="0.26">小（約26%）</option>
-            <option value="0.29140625" selected>標準（約29.1%・ぴろ見本準拠）</option>
+            <option value="0.29140625" selected>標準（約29.1%）</option>
             <option value="0.38">大（約38%）</option>
           </select>
         </div>
@@ -574,7 +574,7 @@
     saveFieldIds.forEach(id => {
       const el = document.getElementById(id);
       el.value = savedData[id] !== undefined ? savedData[id] : defaultValues[id];
-        // 旧版の標準サイズは見本準拠の新標準へ移行
+        // 旧設定の標準サイズ(33%)を新しい標準サイズへ移行
         if (id === 'boardSize' && savedData[id] === '0.33') el.value = '0.29140625';
     });
     updateTemplateUI();
@@ -791,11 +791,11 @@
     }
   }
 
-  // --- 小黒板の描画処理（みなみハイム見本準拠：すっきり細め二重枠・右下余白なし） ---
+  // --- 小黒板の描画処理（細め二重枠・右下余白なし） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
-    const baseH = baseW * (279 / 373); // 見本は幅373px、高さ279px（1280x960基準）
+    const baseH = baseW * (279 / 373); // 基準: 373x279px
 
     // 右下隅に余白なしで配置
     const bx = targetW - baseW;
@@ -811,9 +811,9 @@
     targetCtx.fillRect(0, 0, baseW, baseH);
 
     // 2. 細め二重縁取り（見本準拠）
-    const outerThick = Math.max(1.5, baseW * 0.0080); // 見本 約3px
-    const gap = Math.max(1.5, baseW * 0.0080); // 見本 約3px
-    const innerThin = Math.max(1.0, baseW * 0.0032); // 見本 約1.2px
+    const outerThick = Math.max(1.5, baseW * 0.008); // 約3px
+    const gap = Math.max(1.5, baseW * 0.008); // 約3px
+    const innerThin = Math.max(1.0, baseW * 0.0032); // 約1.2px
 
     targetCtx.strokeStyle = theme.outerBorder;
     targetCtx.lineWidth = outerThick;
@@ -830,8 +830,8 @@
     targetCtx.strokeRect(innerX, innerY, innerW, innerH);
 
     // 行の高さ
-    const r1 = baseW * (44 / 373); // 見本の第1行 約44px
-    const r2 = baseW * (34 / 373); // 見本の第2行 約34px
+    const r1 = baseW * (44 / 373);
+    const r2 = baseW * (34 / 373);
     const r3 = innerH - r1 - r2;
 
     targetCtx.beginPath();
@@ -861,7 +861,7 @@
       if (!text) return;
       const fontSize = baseFontSize * fontScale;
       targetCtx.font = `500 ${fontSize}px ${fontFamily}`;
-      const margin = baseW * 0.018;
+      const margin = baseW * 0.007; // 文字を左罫線へ約4px近づける
       const maxWidth = w - margin * 2;
 
       let drawX = x + margin;
@@ -883,7 +883,7 @@
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
     const lineHeight = baseFontSize * 1.45;
-    const leftPad = baseW * 0.018;
+    const leftPad = baseW * 0.004; // 自由欄テキストを約5px左寄せ
     targetCtx.textAlign = 'left';
 
     freeLines.forEach((line, idx) => {
@@ -891,7 +891,7 @@
       const fSize = isTemplateHeader ? baseFontSize * 1.28 : baseFontSize * 1.02;
       targetCtx.font = `500 ${fSize}px ${fontFamily}`;
 
-      const ly = freeTop + (fSize * 0.85) + (idx * lineHeight);
+      const ly = freeTop + (fSize * 0.60) + (idx * lineHeight); // 上へ約4.5px
       if (ly < freeTop + r3 - fSize * 0.3) {
         targetCtx.fillText(line, innerX + leftPad, ly, innerW - leftPad * 2);
       }
