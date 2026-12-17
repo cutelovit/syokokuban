@@ -101,7 +101,7 @@
     color: #fff;
   }
 
-  /* 向き切替バー */
+  /* 黒板向き切替バー */
   .orientation-bar {
     display: flex;
     align-items: center;
@@ -394,12 +394,12 @@
         <button type="button" class="tab-btn" id="tabPhotoMode">📁 アルバムから選択</button>
       </div>
 
-      <!-- 撮影向き切替（横向きが基本） -->
+      <!-- 小黒板の向き切替（カメラ画角はそのまま・黒板自体を回転） -->
       <div class="orientation-bar">
-        <span>撮影・出力の向き：</span>
+        <span>小黒板の向き：</span>
         <div class="orient-btns">
-          <button type="button" class="orient-btn active" id="btnLandscape">横向き（基本）</button>
-          <button type="button" class="orient-btn" id="btnPortrait">縦向き</button>
+          <button type="button" class="orient-btn active" id="btnBoardNormal">通常（正位置）</button>
+          <button type="button" class="orient-btn" id="btnBoardRotated">横向き撮影用（90°回転）</button>
         </div>
       </div>
 
@@ -458,23 +458,22 @@
             <span class="auto-inc-badge" id="autoIncBadge">連番自動カウント: ON</span>
           </div>
 
-          <!-- テンプレ選択プルダウン -->
+          <!-- テンプレ選択プルダウン（未選択・作業前/後・作業前/後＋連番 の3択） -->
           <select id="templateType">
             <option value="none">テンプレ未選択（自由入力のみ）</option>
             <option value="workStatus">テンプレ1：作業前 / 作業後</option>
-            <option value="numberSeq" selected>テンプレ2：番号連番（例：2-1 → 2-2）</option>
-            <option value="statusAndNum">テンプレ3：作業前/後 ＋ 番号連番</option>
+            <option value="statusAndNum" selected>テンプレ2：作業前/後 ＋ 番号連番（例：2-1 → 2-2）</option>
           </select>
 
-          <!-- 作業前 / 作業後 の選択（テンプレ1・3で表示） -->
-          <div id="workStatusArea" style="display:none; margin-top:8px;">
+          <!-- 作業前 / 作業後 の選択（テンプレ1・2で表示） -->
+          <div id="workStatusArea" style="margin-top:8px;">
             <select id="workStatusSelect">
               <option value="作業前">作業前</option>
               <option value="作業後">作業後</option>
             </select>
           </div>
 
-          <!-- 番号連番の選択（テンプレ2・3で表示：デフォルト表示） -->
+          <!-- 番号連番の選択（テンプレ2で表示：デフォルト表示） -->
           <div id="numberSeqArea" style="margin-top:8px;">
             <label style="font-size:0.75rem; color:#444;">現在の番号（撮影ごとに後ろの数字が+1されます）</label>
             <div class="num-select-row">
@@ -516,12 +515,12 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v3';
+  const STORAGE_KEY = 'kokuban_tool_history_v4';
 
   const tabCameraMode = document.getElementById('tabCameraMode');
   const tabPhotoMode = document.getElementById('tabPhotoMode');
-  const btnLandscape = document.getElementById('btnLandscape');
-  const btnPortrait = document.getElementById('btnPortrait');
+  const btnBoardNormal = document.getElementById('btnBoardNormal');
+  const btnBoardRotated = document.getElementById('btnBoardRotated');
 
   const photoSelectArea = document.getElementById('photoSelectArea');
   const cameraControls = document.getElementById('cameraControls');
@@ -574,7 +573,7 @@
   const defaultValues = {
     projectName: '〇〇改修工事',
     buildingName: 'A棟',
-    templateType: 'numberSeq',
+    templateType: 'statusAndNum',
     workStatusSelect: '作業前',
     numPrefix: '2',
     numSuffix: '1',
@@ -584,13 +583,13 @@
   };
 
   let currentMode = 'camera'; // 'camera' or 'photo'
-  let orientation = 'landscape'; // 'landscape' (横向き) or 'portrait' (縦向き)
+  let boardRotation = 0; // 0 (通常) or 90 (横向き撮影用に90度回転)
   let loadedImage = null;
   let cameraStream = null;
   let facingMode = 'environment';
   let animationFrameId = null;
 
-  let boardPos = { x: 0.03, y: 0.58 };
+  let boardPos = { x: 0.04, y: 0.58 };
   let isDragging = false;
   let dragOffset = { x: 0, y: 0 };
   let currentBoardRect = { x: 0, y: 0, w: 0, h: 0 };
@@ -615,11 +614,6 @@
       numberSeqArea.style.display = 'none';
       autoIncBadge.textContent = '連番自動カウント: OFF';
       autoIncBadge.classList.add('off');
-    } else if (type === 'numberSeq') {
-      workStatusArea.style.display = 'none';
-      numberSeqArea.style.display = 'block';
-      autoIncBadge.textContent = '連番自動カウント: ON';
-      autoIncBadge.classList.remove('off');
     } else if (type === 'statusAndNum') {
       workStatusArea.style.display = 'block';
       numberSeqArea.style.display = 'block';
@@ -644,14 +638,14 @@
     if (savedData.boardPos) {
       boardPos = savedData.boardPos;
     }
-    if (savedData.orientation) {
-      setOrientation(savedData.orientation, false);
+    if (savedData.boardRotation !== undefined) {
+      setBoardRotation(savedData.boardRotation, false);
     }
     updateTemplateUI();
   }
 
   function saveHistory() {
-    const dataToSave = { boardPos, orientation };
+    const dataToSave = { boardPos, boardRotation };
     saveFieldIds.forEach(id => {
       dataToSave[id] = document.getElementById(id).value;
     });
@@ -663,28 +657,28 @@
   resetBtn.addEventListener('click', () => {
     if (!confirm('保存されている入力履歴を初期状態に戻しますか？')) return;
     localStorage.removeItem(STORAGE_KEY);
-    boardPos = { x: 0.03, y: 0.58 };
-    setOrientation('landscape', false);
+    boardPos = { x: 0.04, y: 0.58 };
+    setBoardRotation(0, false);
     loadHistory();
     if (currentMode === 'photo') drawPhotoFrame();
   });
 
-  // 向き切替処理
-  function setOrientation(newOrient, shouldSave = true) {
-    orientation = newOrient;
-    if (orientation === 'landscape') {
-      btnLandscape.classList.add('active');
-      btnPortrait.classList.remove('active');
+  // 黒板の向き（回転）切替処理
+  function setBoardRotation(deg, shouldSave = true) {
+    boardRotation = deg;
+    if (boardRotation === 0) {
+      btnBoardNormal.classList.add('active');
+      btnBoardRotated.classList.remove('active');
     } else {
-      btnPortrait.classList.add('active');
-      btnLandscape.classList.remove('active');
+      btnBoardRotated.classList.add('active');
+      btnBoardNormal.classList.remove('active');
     }
     if (shouldSave) saveHistory();
     if (currentMode === 'photo') drawPhotoFrame();
   }
 
-  btnLandscape.addEventListener('click', () => setOrientation('landscape'));
-  btnPortrait.addEventListener('click', () => setOrientation('portrait'));
+  btnBoardNormal.addEventListener('click', () => setBoardRotation(0));
+  btnBoardRotated.addEventListener('click', () => setBoardRotation(90));
 
   // 初期化実行
   loadHistory();
@@ -787,51 +781,16 @@
     startCamera();
   });
 
-  // 映像・画像を「横向き」または「縦向き」のCanvasサイズに合わせて描画するヘルパー
-  function drawSourceFitted(source, srcW, srcH) {
-    let targetW, targetH;
-    const longSide = Math.max(srcW, srcH);
-    const shortSide = Math.min(srcW, srcH);
-
-    if (orientation === 'landscape') {
-      targetW = longSide;
-      targetH = shortSide;
-    } else {
-      targetW = shortSide;
-      targetH = longSide;
-    }
-
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-
-    // アスペクト比を維持しつつCanvas全体を埋めるように中央クロップ描画
-    const srcRatio = srcW / srcH;
-    const dstRatio = targetW / targetH;
-    let drawW, drawH, offsetX, offsetY;
-
-    if (srcRatio > dstRatio) {
-      drawH = targetH;
-      drawW = targetH * srcRatio;
-      offsetX = (targetW - drawW) / 2;
-      offsetY = 0;
-    } else {
-      drawW = targetW;
-      drawH = targetW / srcRatio;
-      offsetX = 0;
-      offsetY = (targetH - drawH) / 2;
-    }
-
-    ctx.clearRect(0, 0, targetW, targetH);
-    ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
-  }
-
-  // カメラリアルタイム描画ループ
+  // カメラリアルタイム描画ループ（カメラの画角はそのまま維持）
   function renderCameraLoop() {
     if (currentMode !== 'camera' || !cameraStream) return;
     if (video.readyState >= 2) {
-      drawSourceFitted(video, video.videoWidth, video.videoHeight);
+      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       drawKokubanOverlay();
     }
     animationFrameId = requestAnimationFrame(renderCameraLoop);
@@ -859,7 +818,12 @@
 
   function drawPhotoFrame() {
     if (!loadedImage || currentMode !== 'photo') return;
-    drawSourceFitted(loadedImage, loadedImage.width, loadedImage.height);
+    if (canvas.width !== loadedImage.width || canvas.height !== loadedImage.height) {
+      canvas.width = loadedImage.width;
+      canvas.height = loadedImage.height;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(loadedImage, 0, 0, canvas.width, canvas.height);
     drawKokubanOverlay();
   }
 
@@ -873,8 +837,6 @@
     let headerLine = '';
     if (type === 'workStatus') {
       headerLine = `【${status}】`;
-    } else if (type === 'numberSeq') {
-      headerLine = numStr;
     } else if (type === 'statusAndNum') {
       headerLine = `【${status}】 ${numStr}`;
     }
@@ -887,44 +849,57 @@
     return lines;
   }
 
-  // --- 小黒板の描画処理（3項目レイアウト） ---
+  // --- 小黒板の描画処理（回転対応・3項目レイアウト） ---
   function drawKokubanOverlay() {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
-    // 縦向き画面のときは黒板の幅比率を少し大きめに補正して見やすくする
-    const effectiveRatio = orientation === 'portrait' ? Math.min(0.75, scaleRatio * 1.45) : scaleRatio;
-    const boardW = canvas.width * effectiveRatio;
-    const boardH = boardW * 0.72;
+    const minSide = Math.min(canvas.width, canvas.height);
+    // 黒板自体の基準サイズ（横幅・高さ）
+    const baseW = minSide * (scaleRatio * 1.45);
+    const baseH = baseW * 0.72;
+
+    // 回転後の画面上のバウンディングボックスサイズ
+    const dispW = (boardRotation === 90) ? baseH : baseW;
+    const dispH = (boardRotation === 90) ? baseW : baseH;
 
     let bx = boardPos.x * canvas.width;
     let by = boardPos.y * canvas.height;
-    bx = Math.max(0, Math.min(canvas.width - boardW, bx));
-    by = Math.max(0, Math.min(canvas.height - boardH, by));
+    bx = Math.max(0, Math.min(canvas.width - dispW, bx));
+    by = Math.max(0, Math.min(canvas.height - dispH, by));
 
-    currentBoardRect = { x: bx, y: by, w: boardW, h: boardH };
+    currentBoardRect = { x: bx, y: by, w: dispW, h: dispH };
 
-    // 背景
+    ctx.save();
+    if (boardRotation === 90) {
+      // スマホを左に90度傾けて横向きに構えたときに正しく読めるよう時計回りに90度回転
+      ctx.translate(bx + dispW, by);
+      ctx.rotate(Math.PI / 2);
+    } else {
+      ctx.translate(bx, by);
+    }
+
+    // 以下はローカル座標 (0, 0) から (baseW, baseH) の範囲で描画
     const bgColor = document.getElementById('boardColor').value;
     ctx.fillStyle = bgColor;
-    ctx.fillRect(bx, by, boardW, boardH);
+    ctx.fillRect(0, 0, baseW, baseH);
 
     // 外枠
-    const borderWidth = Math.max(2, boardW * 0.012);
+    const borderWidth = Math.max(2, baseW * 0.012);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = borderWidth;
-    ctx.strokeRect(bx + borderWidth/2, by + borderWidth/2, boardW - borderWidth, boardH - borderWidth);
+    ctx.strokeRect(borderWidth/2, borderWidth/2, baseW - borderWidth, baseH - borderWidth);
 
     // 内側エリア（3項目：工事名 22% / 建物名 22% / 自由記載枠 56%）
-    const pad = boardW * 0.035;
-    const innerX = bx + pad;
-    const innerY = by + pad;
-    const innerW = boardW - pad * 2;
-    const innerH = boardH - pad * 2;
+    const pad = baseW * 0.035;
+    const innerX = pad;
+    const innerY = pad;
+    const innerW = baseW - pad * 2;
+    const innerH = baseH - pad * 2;
 
     const r1 = innerH * 0.22; // 工事名
     const r2 = innerH * 0.22; // 建物名
     const r3 = innerH * 0.56; // 自由記載枠
 
-    ctx.lineWidth = Math.max(1, boardW * 0.005);
+    ctx.lineWidth = Math.max(1, baseW * 0.005);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
 
     // 横罫線（2本）
@@ -948,7 +923,7 @@
     // テキスト描画
     ctx.fillStyle = '#ffffff';
     ctx.textBaseline = 'middle';
-    const baseFontSize = Math.max(11, boardW * 0.052);
+    const baseFontSize = Math.max(11, baseW * 0.052);
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
       if (!text) return;
@@ -982,7 +957,6 @@
     ctx.textAlign = 'left';
 
     freeLines.forEach((line, idx) => {
-      // テンプレ見出し行（1行目）は少し大きめに強調
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
       const fSize = isTemplateHeader ? baseFontSize * 1.12 : baseFontSize * 0.96;
       ctx.font = `bold ${fSize}px sans-serif`;
@@ -992,6 +966,8 @@
         ctx.fillText(line, innerX + innerW * 0.04, ly, innerW * 0.92);
       }
     });
+
+    ctx.restore();
   }
 
   // --- ドラッグ移動処理 ---
@@ -1061,14 +1037,12 @@
 
   // --- 連番自動カウントアップ処理 ---
   function incrementNumberIfEnabled() {
-    const type = templateType.value;
-    if (type !== 'numberSeq' && type !== 'statusAndNum') return;
+    if (templateType.value !== 'statusAndNum') return;
 
     let currentSuf = parseInt(numSuffix.value, 10);
     if (currentSuf < 20) {
       numSuffix.value = String(currentSuf + 1);
     } else {
-      // 後ろが20に達したら前の数字を1増やして後ろを1に戻す
       let currentPre = parseInt(numPrefix.value, 10);
       if (currentPre < 10) {
         numPrefix.value = String(currentPre + 1);
@@ -1084,16 +1058,15 @@
     const link = document.createElement('a');
     const bName = document.getElementById('buildingName').value.trim() || 'photo';
     const type = templateType.value;
-    const seqTag = (type === 'numberSeq' || type === 'statusAndNum')
-      ? `_${numPrefix.value}-${numSuffix.value}`
-      : '';
+    const seqTag = (type === 'statusAndNum')
+      ? `_${workStatusSelect.value}_${numPrefix.value}-${numSuffix.value}`
+      : (type === 'workStatus' ? `_${workStatusSelect.value}` : '');
     const timeStr = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
 
     link.download = `${bName}${seqTag}_${timeStr}.jpg`;
     link.href = canvas.toDataURL('image/jpeg', 0.92);
     link.click();
 
-    // 撮影（保存）完了後に連番を+1する
     incrementNumberIfEnabled();
   }
 
