@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>電子小黒板 カメラ＆合成ツール</title>
+<style>
+  :root {
+    --primary: #0066cc;
+    --success: #28a745;
+    --danger: #dc3545;
+    --bg: #f0f2f5;
+    --card-bg: #ffffff;
+    --border: #dcdcdc;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg);
+    color: #333;
+  }
+
+  header {
+    background-color: #1e4620;
+    color: #fff;
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+  }
+
+  header h1 {
+    font-size: 1.05rem;
+    margin: 0;
+  }
+
+  .device-badge {
+    font-size: 0.72rem;
+    background: rgba(255,255,255,0.2);
+    padding: 3px 8px;
+    border-radius: 12px;
+  }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .card {
+    background: var(--card-bg);
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  .card-title {
+    font-size: 0.88rem;
+    font-weight: bold;
+    color: #1e4620;
+    margin: 0 0 10px 0;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* モード切替タブ */
+  .mode-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .tab-btn {
+    flex: 1;
+    padding: 9px 6px;
+    border: 2px solid #1e4620;
+    background: #fff;
+    color: #1e4620;
+    font-weight: bold;
+    font-size: 0.84rem;
+    border-radius: 6px;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .tab-btn.active {
+    background: #1e4620;
+    color: #fff;
+  }
+
+  /* 向き切替バー */
+  .orientation-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f8f9fa;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #e0e0e0;
+    margin-bottom: 10px;
+    font-size: 0.82rem;
+    font-weight: bold;
+  }
+
+  .orient-btns {
+    display: flex;
+    gap: 6px;
+  }
+
+  .orient-btn {
+    padding: 5px 10px;
+    border: 1px solid #0066cc;
+    background: #fff;
+    color: #0066cc;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .orient-btn.active {
+    background: #0066cc;
+    color: #fff;
+  }
+
+  .form-group {
+    margin-bottom: 10px;
+  }
+
+  label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: bold;
+    margin-bottom: 4px;
+    color: #555;
+  }
+
+  input[type="text"], textarea, select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.95rem;
+    background: #fff;
+  }
+
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+
+  textarea {
+    resize: vertical;
+    height: 62px;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .row > div {
+    flex: 1;
+  }
+
+  /* プレビュー＆カメラエリア */
+  .canvas-wrapper {
+    width: 100%;
+    background: #1a1a1a;
+    border-radius: 6px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 230px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .placeholder-text {
+    color: #bbb;
+    font-size: 0.86rem;
+    text-align: center;
+    padding: 20px;
+    line-height: 1.5;
+  }
+
+  video {
+    display: none;
+  }
+
+  canvas {
+    max-width: 100%;
+    max-height: 75vh;
+    height: auto;
+    display: none;
+    cursor: grab;
+  }
+
+  canvas:active {
+    cursor: grabbing;
+  }
+
+  .camera-controls {
+    display: none;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .hint {
+    font-size: 0.76rem;
+    color: #666;
+    margin: 6px 0 0 0;
+    text-align: center;
+  }
+
+  /* ボタン類 */
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 6px;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    text-align: center;
+    transition: opacity 0.2s;
+  }
+
+  .btn:active {
+    opacity: 0.8;
+  }
+
+  .btn-shutter {
+    background-color: var(--danger);
+    color: #fff;
+    font-size: 1.05rem;
+    flex: 2;
+  }
+
+  .btn-sub {
+    background-color: #555;
+    color: #fff;
+    font-size: 0.84rem;
+    flex: 1;
+    padding: 10px;
+  }
+
+  .btn-success {
+    background-color: var(--success);
+    color: #fff;
+    margin-top: 8px;
+  }
+
+  .btn-success:disabled {
+    background-color: #ccc;
+    cursor: not-allowed;
+  }
+
+  .btn-reset {
+    background: none;
+    border: 1px solid #ccc;
+    color: #666;
+    font-size: 0.74rem;
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .btn-reset:hover {
+    background: #f5f5f5;
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+
+  /* テンプレ選択パネル */
+  .template-box {
+    background: #f4f8f4;
+    border: 1px solid #c8dec8;
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+
+  .template-box-title {
+    font-size: 0.8rem;
+    font-weight: bold;
+    color: #1e4620;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .auto-inc-badge {
+    font-size: 0.72rem;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: #28a745;
+    color: #fff;
+  }
+
+  .auto-inc-badge.off {
+    background: #888;
+  }
+
+  .num-select-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .num-select-row span {
+    font-weight: bold;
+    font-size: 1rem;
+  }
+
+  input[type="file"] {
+    width: 100%;
+    padding: 8px;
+    background: #f8f9fa;
+    border: 1px dashed #aaa;
+    border-radius: 6px;
+    font-size: 0.9rem;
+  }
+
+  .error-box {
+    display: none;
+    background: #fff3cd;
+    color: #856404;
+    border: 1px solid #ffeeba;
+    padding: 10px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    margin-bottom: 10px;
+    line-height: 1.4;
+  }
+
+  @media (min-width: 768px) {
+    .container {
+      flex-direction: row;
+      align-items: flex-start;
+      padding: 20px;
+      gap: 20px;
+    }
+
+    .preview-pane {
+      flex: 1.4;
+      position: sticky;
+      top: 20px;
+    }
+
+    .control-pane {
+      flex: 1;
+      max-width: 460px;
+    }
+
+    .canvas-wrapper {
+      min-height: 450px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>電子小黒板 カメラ＆合成ツール</h1>
+  <span class="device-badge" id="deviceModeBadge">判定中</span>
+</header>
+
+<div class="container">
+  <!-- 左ペイン：カメラ・プレビュー -->
+  <div class="preview-pane">
+    <div class="card">
+      <div class="card-title">1. 撮影・写真の選択</div>
+
+      <!-- モード切替 -->
+      <div class="mode-tabs">
+        <button type="button" class="tab-btn active" id="tabCameraMode">📷 カメラで直接撮影</button>
+        <button type="button" class="tab-btn" id="tabPhotoMode">📁 アルバムから選択</button>
+      </div>
+
+      <!-- 撮影向き切替（横向きが基本） -->
+      <div class="orientation-bar">
+        <span>撮影・出力の向き：</span>
+        <div class="orient-btns">
+          <button type="button" class="orient-btn active" id="btnLandscape">横向き（基本）</button>
+          <button type="button" class="orient-btn" id="btnPortrait">縦向き</button>
+        </div>
+      </div>
+
+      <div id="cameraErrorBox" class="error-box"></div>
+
+      <!-- 写真選択モード用UI -->
+      <div id="photoSelectArea" class="form-group" style="display:none;">
+        <input type="file" id="imageInput" accept="image/*">
+      </div>
+
+      <!-- プレビュー表示エリア -->
+      <div class="canvas-wrapper">
+        <div class="placeholder-text" id="placeholderText">
+          カメラを起動しています...<br>許可を求める画面が出たら「許可」を押してください
+        </div>
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <canvas id="previewCanvas"></canvas>
+      </div>
+
+      <!-- カメラ撮影モード用シャッターボタン -->
+      <div class="camera-controls" id="cameraControls" style="display:flex;">
+        <button type="button" id="switchCameraBtn" class="btn btn-sub">🔄 カメラ切替</button>
+        <button type="button" id="shutterBtn" class="btn btn-shutter">📸 撮影して保存</button>
+      </div>
+
+      <p class="hint">※画面上の黒板を指やマウスでドラッグすると好きな位置へ移動できます</p>
+    </div>
+  </div>
+
+  <!-- 右ペイン：黒板内容の入力 -->
+  <div class="control-pane">
+    <div class="card">
+      <div class="card-title">
+        <span>2. 黒板の内容（3項目・自動保存）</span>
+        <button type="button" id="resetBtn" class="btn-reset">履歴をリセット</button>
+      </div>
+
+      <!-- 項目1：工事名 -->
+      <div class="form-group">
+        <label for="projectName">① 工事名</label>
+        <input type="text" id="projectName" placeholder="例：〇〇マンション改修工事">
+      </div>
+      
+      <!-- 項目2：建物名 -->
+      <div class="form-group">
+        <label for="buildingName">② 建物名</label>
+        <input type="text" id="buildingName" placeholder="例：A棟 / 本館">
+      </div>
+
+      <!-- 項目3：自由記載枠 ＋ テンプレート機能 -->
+      <div class="form-group">
+        <label>③ 自由記載枠（テンプレ選択 ＋ 自由入力）</label>
+        <div class="template-box">
+          <div class="template-box-title">
+            <span>定型テンプレート設定</span>
+            <span class="auto-inc-badge" id="autoIncBadge">連番自動カウント: ON</span>
+          </div>
+
+          <!-- テンプレ選択プルダウン -->
+          <select id="templateType">
+            <option value="none">テンプレ未選択（自由入力のみ）</option>
+            <option value="workStatus">テンプレ1：作業前 / 作業後</option>
+            <option value="numberSeq" selected>テンプレ2：番号連番（例：2-1 → 2-2）</option>
+            <option value="statusAndNum">テンプレ3：作業前/後 ＋ 番号連番</option>
+          </select>
+
+          <!-- 作業前 / 作業後 の選択（テンプレ1・3で表示） -->
+          <div id="workStatusArea" style="display:none; margin-top:8px;">
+            <select id="workStatusSelect">
+              <option value="作業前">作業前</option>
+              <option value="作業後">作業後</option>
+            </select>
+          </div>
+
+          <!-- 番号連番の選択（テンプレ2・3で表示：デフォルト表示） -->
+          <div id="numberSeqArea" style="margin-top:8px;">
+            <label style="font-size:0.75rem; color:#444;">現在の番号（撮影ごとに後ろの数字が+1されます）</label>
+            <div class="num-select-row">
+              <select id="numPrefix"></select>
+              <span>－</span>
+              <select id="numSuffix"></select>
+            </div>
+          </div>
+        </div>
+
+        <label for="freeText" style="font-size:0.76rem;">自由記載欄（テンプレの後ろ／または単体で表示されます）</label>
+        <textarea id="freeText" placeholder="例：外壁補修状況 / 自由メモ"></textarea>
+      </div>
+
+      <!-- 黒板デザイン微調整 -->
+      <div class="row">
+        <div class="form-group">
+          <label for="boardSize">黒板の大きさ</label>
+          <select id="boardSize">
+            <option value="0.25">極小（25%）</option>
+            <option value="0.30">小（30%）</option>
+            <option value="0.36" selected>中（36%）</option>
+            <option value="0.45">大（45%）</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="boardColor">黒板の色</label>
+          <select id="boardColor">
+            <option value="#1e4620" selected>深緑（標準）</option>
+            <option value="#222222">黒</option>
+            <option value="rgba(30, 70, 32, 0.82)">半透明（深緑）</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="downloadBtn" class="btn btn-success" style="display:none;" disabled>合成画像を保存する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'kokuban_tool_history_v3';
+
+  const tabCameraMode = document.getElementById('tabCameraMode');
+  const tabPhotoMode = document.getElementById('tabPhotoMode');
+  const btnLandscape = document.getElementById('btnLandscape');
+  const btnPortrait = document.getElementById('btnPortrait');
+
+  const photoSelectArea = document.getElementById('photoSelectArea');
+  const cameraControls = document.getElementById('cameraControls');
+  const cameraErrorBox = document.getElementById('cameraErrorBox');
+
+  const imageInput = document.getElementById('imageInput');
+  const video = document.getElementById('cameraVideo');
+  const canvas = document.getElementById('previewCanvas');
+  const placeholderText = document.getElementById('placeholderText');
+  const ctx = canvas.getContext('2d');
+
+  const shutterBtn = document.getElementById('shutterBtn');
+  const switchCameraBtn = document.getElementById('switchCameraBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const deviceModeBadge = document.getElementById('deviceModeBadge');
+
+  // テンプレ関連要素
+  const templateType = document.getElementById('templateType');
+  const workStatusArea = document.getElementById('workStatusArea');
+  const workStatusSelect = document.getElementById('workStatusSelect');
+  const numberSeqArea = document.getElementById('numberSeqArea');
+  const numPrefix = document.getElementById('numPrefix');
+  const numSuffix = document.getElementById('numSuffix');
+  const autoIncBadge = document.getElementById('autoIncBadge');
+  const freeText = document.getElementById('freeText');
+
+  // 数字プルダウンの生成（前：1〜10、後ろ：1〜20）
+  for (let i = 1; i <= 10; i++) {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = i;
+    if (i === 2) opt.selected = true; // デフォルト 2-1
+    numPrefix.appendChild(opt);
+  }
+  for (let j = 1; j <= 20; j++) {
+    const opt = document.createElement('option');
+    opt.value = j;
+    opt.textContent = j;
+    if (j === 1) opt.selected = true;
+    numSuffix.appendChild(opt);
+  }
+
+  const saveFieldIds = [
+    'projectName', 'buildingName', 'templateType',
+    'workStatusSelect', 'numPrefix', 'numSuffix',
+    'freeText', 'boardSize', 'boardColor'
+  ];
+
+  const defaultValues = {
+    projectName: '〇〇改修工事',
+    buildingName: 'A棟',
+    templateType: 'numberSeq',
+    workStatusSelect: '作業前',
+    numPrefix: '2',
+    numSuffix: '1',
+    freeText: '',
+    boardSize: '0.36',
+    boardColor: '#1e4620'
+  };
+
+  let currentMode = 'camera'; // 'camera' or 'photo'
+  let orientation = 'landscape'; // 'landscape' (横向き) or 'portrait' (縦向き)
+  let loadedImage = null;
+  let cameraStream = null;
+  let facingMode = 'environment';
+  let animationFrameId = null;
+
+  let boardPos = { x: 0.03, y: 0.58 };
+  let isDragging = false;
+  let dragOffset = { x: 0, y: 0 };
+  let currentBoardRect = { x: 0, y: 0, w: 0, h: 0 };
+
+  // --- 表示モード判定 ---
+  function updateDeviceBadge() {
+    deviceModeBadge.textContent = window.innerWidth >= 768 ? 'PC表示（2画面）' : 'スマホ表示（縦画面）';
+  }
+  window.addEventListener('resize', updateDeviceBadge);
+  updateDeviceBadge();
+
+  // --- テンプレUIの表示制御 ---
+  function updateTemplateUI() {
+    const type = templateType.value;
+    if (type === 'none') {
+      workStatusArea.style.display = 'none';
+      numberSeqArea.style.display = 'none';
+      autoIncBadge.textContent = '連番自動カウント: OFF';
+      autoIncBadge.classList.add('off');
+    } else if (type === 'workStatus') {
+      workStatusArea.style.display = 'block';
+      numberSeqArea.style.display = 'none';
+      autoIncBadge.textContent = '連番自動カウント: OFF';
+      autoIncBadge.classList.add('off');
+    } else if (type === 'numberSeq') {
+      workStatusArea.style.display = 'none';
+      numberSeqArea.style.display = 'block';
+      autoIncBadge.textContent = '連番自動カウント: ON';
+      autoIncBadge.classList.remove('off');
+    } else if (type === 'statusAndNum') {
+      workStatusArea.style.display = 'block';
+      numberSeqArea.style.display = 'block';
+      autoIncBadge.textContent = '連番自動カウント: ON';
+      autoIncBadge.classList.remove('off');
+    }
+  }
+
+  // --- 履歴読み込み・保存 ---
+  function loadHistory() {
+    let savedData = {};
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) savedData = JSON.parse(raw);
+    } catch (e) {}
+
+    saveFieldIds.forEach(id => {
+      const el = document.getElementById(id);
+      el.value = savedData[id] !== undefined ? savedData[id] : defaultValues[id];
+    });
+
+    if (savedData.boardPos) {
+      boardPos = savedData.boardPos;
+    }
+    if (savedData.orientation) {
+      setOrientation(savedData.orientation, false);
+    }
+    updateTemplateUI();
+  }
+
+  function saveHistory() {
+    const dataToSave = { boardPos, orientation };
+    saveFieldIds.forEach(id => {
+      dataToSave[id] = document.getElementById(id).value;
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+    } catch (e) {}
+  }
+
+  resetBtn.addEventListener('click', () => {
+    if (!confirm('保存されている入力履歴を初期状態に戻しますか？')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    boardPos = { x: 0.03, y: 0.58 };
+    setOrientation('landscape', false);
+    loadHistory();
+    if (currentMode === 'photo') drawPhotoFrame();
+  });
+
+  // 向き切替処理
+  function setOrientation(newOrient, shouldSave = true) {
+    orientation = newOrient;
+    if (orientation === 'landscape') {
+      btnLandscape.classList.add('active');
+      btnPortrait.classList.remove('active');
+    } else {
+      btnPortrait.classList.add('active');
+      btnLandscape.classList.remove('active');
+    }
+    if (shouldSave) saveHistory();
+    if (currentMode === 'photo') drawPhotoFrame();
+  }
+
+  btnLandscape.addEventListener('click', () => setOrientation('landscape'));
+  btnPortrait.addEventListener('click', () => setOrientation('portrait'));
+
+  // 初期化実行
+  loadHistory();
+
+  saveFieldIds.forEach(id => {
+    document.getElementById(id).addEventListener('input', () => {
+      if (id === 'templateType') updateTemplateUI();
+      saveHistory();
+      if (currentMode === 'photo') drawPhotoFrame();
+    });
+  });
+
+  // --- モード切替処理 ---
+  tabPhotoMode.addEventListener('click', () => {
+    if (currentMode === 'photo') return;
+    stopCamera();
+    currentMode = 'photo';
+    tabPhotoMode.classList.add('active');
+    tabCameraMode.classList.remove('active');
+    photoSelectArea.style.display = 'block';
+    cameraControls.style.display = 'none';
+    cameraErrorBox.style.display = 'none';
+    downloadBtn.style.display = 'block';
+
+    if (loadedImage) {
+      placeholderText.style.display = 'none';
+      canvas.style.display = 'block';
+      drawPhotoFrame();
+      downloadBtn.disabled = false;
+    } else {
+      canvas.style.display = 'none';
+      placeholderText.textContent = '上のボタンから写真を選択してください';
+      placeholderText.style.display = 'block';
+      downloadBtn.disabled = true;
+    }
+  });
+
+  tabCameraMode.addEventListener('click', () => {
+    if (currentMode === 'camera') return;
+    currentMode = 'camera';
+    tabCameraMode.classList.add('active');
+    tabPhotoMode.classList.remove('active');
+    photoSelectArea.style.display = 'none';
+    cameraControls.style.display = 'flex';
+    downloadBtn.style.display = 'none';
+    startCamera();
+  });
+
+  // --- カメラ起動・停止 ---
+  async function startCamera() {
+    stopCamera();
+    cameraErrorBox.style.display = 'none';
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCameraError('現在の環境ではカメラを起動できません。GitHub Pages等の https:// URLから開いてください。（※アルバム選択モードはそのまま使えます）');
+      return;
+    }
+
+    try {
+      const constraints = {
+        video: {
+          facingMode: facingMode,
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        },
+        audio: false
+      };
+      cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = cameraStream;
+      await video.play();
+
+      placeholderText.style.display = 'none';
+      canvas.style.display = 'block';
+      renderCameraLoop();
+    } catch (err) {
+      showCameraError('カメラの起動が許可されなかったか、利用できませんでした。右上の「アルバムから選択」タブから写真を選ぶこともできます。');
+    }
+  }
+
+  function stopCamera() {
+    if (animationFrameId) {
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(track => track.stop());
+      cameraStream = null;
+    }
+  }
+
+  function showCameraError(msg) {
+    cameraErrorBox.textContent = msg;
+    cameraErrorBox.style.display = 'block';
+    canvas.style.display = 'none';
+    placeholderText.style.display = 'none';
+  }
+
+  switchCameraBtn.addEventListener('click', () => {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    startCamera();
+  });
+
+  // 映像・画像を「横向き」または「縦向き」のCanvasサイズに合わせて描画するヘルパー
+  function drawSourceFitted(source, srcW, srcH) {
+    let targetW, targetH;
+    const longSide = Math.max(srcW, srcH);
+    const shortSide = Math.min(srcW, srcH);
+
+    if (orientation === 'landscape') {
+      targetW = longSide;
+      targetH = shortSide;
+    } else {
+      targetW = shortSide;
+      targetH = longSide;
+    }
+
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    // アスペクト比を維持しつつCanvas全体を埋めるように中央クロップ描画
+    const srcRatio = srcW / srcH;
+    const dstRatio = targetW / targetH;
+    let drawW, drawH, offsetX, offsetY;
+
+    if (srcRatio > dstRatio) {
+      drawH = targetH;
+      drawW = targetH * srcRatio;
+      offsetX = (targetW - drawW) / 2;
+      offsetY = 0;
+    } else {
+      drawW = targetW;
+      drawH = targetW / srcRatio;
+      offsetX = 0;
+      offsetY = (targetH - drawH) / 2;
+    }
+
+    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
+  }
+
+  // カメラリアルタイム描画ループ
+  function renderCameraLoop() {
+    if (currentMode !== 'camera' || !cameraStream) return;
+    if (video.readyState >= 2) {
+      drawSourceFitted(video, video.videoWidth, video.videoHeight);
+      drawKokubanOverlay();
+    }
+    animationFrameId = requestAnimationFrame(renderCameraLoop);
+  }
+
+  // アルバム画像読み込み
+  imageInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        loadedImage = img;
+        placeholderText.style.display = 'none';
+        canvas.style.display = 'block';
+        drawPhotoFrame();
+        downloadBtn.disabled = false;
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function drawPhotoFrame() {
+    if (!loadedImage || currentMode !== 'photo') return;
+    drawSourceFitted(loadedImage, loadedImage.width, loadedImage.height);
+    drawKokubanOverlay();
+  }
+
+  // --- 自由記載欄の合成テキスト生成 ---
+  function buildFreeAreaLines() {
+    const type = templateType.value;
+    const status = workStatusSelect.value;
+    const numStr = `${numPrefix.value}－${numSuffix.value}`;
+    const custom = freeText.value.trim();
+
+    let headerLine = '';
+    if (type === 'workStatus') {
+      headerLine = `【${status}】`;
+    } else if (type === 'numberSeq') {
+      headerLine = numStr;
+    } else if (type === 'statusAndNum') {
+      headerLine = `【${status}】 ${numStr}`;
+    }
+
+    const lines = [];
+    if (headerLine) lines.push(headerLine);
+    if (custom) {
+      custom.split('\n').forEach(l => lines.push(l));
+    }
+    return lines;
+  }
+
+  // --- 小黒板の描画処理（3項目レイアウト） ---
+  function drawKokubanOverlay() {
+    const scaleRatio = parseFloat(document.getElementById('boardSize').value);
+    // 縦向き画面のときは黒板の幅比率を少し大きめに補正して見やすくする
+    const effectiveRatio = orientation === 'portrait' ? Math.min(0.75, scaleRatio * 1.45) : scaleRatio;
+    const boardW = canvas.width * effectiveRatio;
+    const boardH = boardW * 0.72;
+
+    let bx = boardPos.x * canvas.width;
+    let by = boardPos.y * canvas.height;
+    bx = Math.max(0, Math.min(canvas.width - boardW, bx));
+    by = Math.max(0, Math.min(canvas.height - boardH, by));
+
+    currentBoardRect = { x: bx, y: by, w: boardW, h: boardH };
+
+    // 背景
+    const bgColor = document.getElementById('boardColor').value;
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(bx, by, boardW, boardH);
+
+    // 外枠
+    const borderWidth = Math.max(2, boardW * 0.012);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = borderWidth;
+    ctx.strokeRect(bx + borderWidth/2, by + borderWidth/2, boardW - borderWidth, boardH - borderWidth);
+
+    // 内側エリア（3項目：工事名 22% / 建物名 22% / 自由記載枠 56%）
+    const pad = boardW * 0.035;
+    const innerX = bx + pad;
+    const innerY = by + pad;
+    const innerW = boardW - pad * 2;
+    const innerH = boardH - pad * 2;
+
+    const r1 = innerH * 0.22; // 工事名
+    const r2 = innerH * 0.22; // 建物名
+    const r3 = innerH * 0.56; // 自由記載枠
+
+    ctx.lineWidth = Math.max(1, boardW * 0.005);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+
+    // 横罫線（2本）
+    ctx.beginPath();
+    ctx.moveTo(innerX, innerY + r1);
+    ctx.lineTo(innerX + innerW, innerY + r1);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(innerX, innerY + r1 + r2);
+    ctx.lineTo(innerX + innerW, innerY + r1 + r2);
+    ctx.stroke();
+
+    // 縦罫線（1段目・2段目のラベル列境界）
+    const labelW = innerW * 0.26;
+    ctx.beginPath();
+    ctx.moveTo(innerX + labelW, innerY);
+    ctx.lineTo(innerX + labelW, innerY + r1 + r2);
+    ctx.stroke();
+
+    // テキスト描画
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    const baseFontSize = Math.max(11, boardW * 0.052);
+
+    function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
+      if (!text) return;
+      const fontSize = baseFontSize * fontScale;
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      const margin = w * 0.05;
+      const maxWidth = w - margin * 2;
+
+      let drawX = x + margin;
+      if (align === 'center') {
+        ctx.textAlign = 'center';
+        drawX = x + w / 2;
+      } else {
+        ctx.textAlign = 'left';
+      }
+      ctx.fillText(text, drawX, y + h / 2, maxWidth);
+    }
+
+    // 1段目：工事名
+    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.9);
+    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 1.0);
+
+    // 2段目：建物名
+    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.9);
+    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 1.0);
+
+    // 3段目：自由記載枠（テンプレ＋自由テキスト）
+    const freeLines = buildFreeAreaLines();
+    const freeTop = innerY + r1 + r2;
+    const lineHeight = baseFontSize * 1.32;
+    ctx.textAlign = 'left';
+
+    freeLines.forEach((line, idx) => {
+      // テンプレ見出し行（1行目）は少し大きめに強調
+      const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
+      const fSize = isTemplateHeader ? baseFontSize * 1.12 : baseFontSize * 0.96;
+      ctx.font = `bold ${fSize}px sans-serif`;
+
+      const ly = freeTop + (r3 * 0.22) + (idx * lineHeight);
+      if (ly < freeTop + r3 - baseFontSize * 0.25) {
+        ctx.fillText(line, innerX + innerW * 0.04, ly, innerW * 0.92);
+      }
+    });
+  }
+
+  // --- ドラッグ移動処理 ---
+  function getCanvasCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY
+    };
+  }
+
+  function handleStart(clientX, clientY) {
+    if (canvas.style.display === 'none') return;
+    const pos = getCanvasCoords(clientX, clientY);
+    if (
+      pos.x >= currentBoardRect.x &&
+      pos.x <= currentBoardRect.x + currentBoardRect.w &&
+      pos.y >= currentBoardRect.y &&
+      pos.y <= currentBoardRect.y + currentBoardRect.h
+    ) {
+      isDragging = true;
+      dragOffset.x = pos.x - currentBoardRect.x;
+      dragOffset.y = pos.y - currentBoardRect.y;
+    }
+  }
+
+  function handleMove(clientX, clientY) {
+    if (!isDragging) return;
+    const pos = getCanvasCoords(clientX, clientY);
+    const newX = pos.x - dragOffset.x;
+    const newY = pos.y - dragOffset.y;
+    boardPos.x = newX / canvas.width;
+    boardPos.y = newY / canvas.height;
+    if (currentMode === 'photo') drawPhotoFrame();
+  }
+
+  function handleEnd() {
+    if (isDragging) {
+      isDragging = false;
+      saveHistory();
+    }
+  }
+
+  canvas.addEventListener('mousedown', e => handleStart(e.clientX, e.clientY));
+  window.addEventListener('mousemove', e => handleMove(e.clientX, e.clientY));
+  window.addEventListener('mouseup', handleEnd);
+
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      handleStart(touch.clientX, touch.clientY);
+      if (isDragging) e.preventDefault();
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchmove', e => {
+    if (isDragging && e.touches.length === 1) {
+      const touch = e.touches[0];
+      handleMove(touch.clientX, touch.clientY);
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchend', handleEnd);
+
+  // --- 連番自動カウントアップ処理 ---
+  function incrementNumberIfEnabled() {
+    const type = templateType.value;
+    if (type !== 'numberSeq' && type !== 'statusAndNum') return;
+
+    let currentSuf = parseInt(numSuffix.value, 10);
+    if (currentSuf < 20) {
+      numSuffix.value = String(currentSuf + 1);
+    } else {
+      // 後ろが20に達したら前の数字を1増やして後ろを1に戻す
+      let currentPre = parseInt(numPrefix.value, 10);
+      if (currentPre < 10) {
+        numPrefix.value = String(currentPre + 1);
+        numSuffix.value = '1';
+      }
+    }
+    saveHistory();
+    if (currentMode === 'photo') drawPhotoFrame();
+  }
+
+  // --- 保存・シャッター処理 ---
+  function saveCanvasImage() {
+    const link = document.createElement('a');
+    const bName = document.getElementById('buildingName').value.trim() || 'photo';
+    const type = templateType.value;
+    const seqTag = (type === 'numberSeq' || type === 'statusAndNum')
+      ? `_${numPrefix.value}-${numSuffix.value}`
+      : '';
+    const timeStr = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+
+    link.download = `${bName}${seqTag}_${timeStr}.jpg`;
+    link.href = canvas.toDataURL('image/jpeg', 0.92);
+    link.click();
+
+    // 撮影（保存）完了後に連番を+1する
+    incrementNumberIfEnabled();
+  }
+
+  downloadBtn.addEventListener('click', () => {
+    if (loadedImage && currentMode === 'photo') saveCanvasImage();
+  });
+
+  shutterBtn.addEventListener('click', () => {
+    if (currentMode === 'camera' && cameraStream) {
+      canvas.style.opacity = '0.3';
+      setTimeout(() => { canvas.style.opacity = '1'; }, 120);
+      saveCanvasImage();
+    }
+  });
+
+  // 初期起動時はカメラモードを開始
+  startCamera();
+</script>
+
+</body>
+</html>
