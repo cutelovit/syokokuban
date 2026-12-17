@@ -394,7 +394,7 @@
         <button type="button" class="tab-btn" id="tabPhotoMode">📁 アルバムから選択</button>
       </div>
 
-      <!-- 小黒板の向き切替（横向き撮影用90°回転がデフォルト） -->
+      <!-- 小黒板の向き切替 -->
       <div class="orientation-bar">
         <span>小黒板の向き：</span>
         <div class="orient-btns">
@@ -446,7 +446,7 @@
       <!-- 項目2：建物名（デフォルト：空欄） -->
       <div class="form-group">
         <label for="buildingName">② 建物名</label>
-        <input type="text" id="buildingName" placeholder="例：A棟 / 本館">
+        <input type="text" id="buildingName" placeholder="例：みなみハイム">
       </div>
 
       <!-- 項目3：自由記載枠 ＋ テンプレート機能 -->
@@ -478,7 +478,7 @@
             <label style="font-size:0.75rem; color:#444;">現在の番号（撮影ごとに後ろの数字が+1されます）</label>
             <div class="num-select-row">
               <select id="numPrefix"></select>
-              <span>－</span>
+              <span>-</span>
               <select id="numSuffix"></select>
             </div>
           </div>
@@ -488,7 +488,7 @@
         <textarea id="freeText" placeholder="例：照明器具交換状況 / 自由メモ"></textarea>
       </div>
 
-      <!-- 黒板デザイン微調整（白地・黒文字がデフォルト） -->
+      <!-- 黒板デザイン微調整 -->
       <div class="row">
         <div class="form-group">
           <label for="boardSize">黒板の大きさ</label>
@@ -517,7 +517,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v6';
+  const STORAGE_KEY = 'kokuban_tool_history_v7';
 
   const tabCameraMode = document.getElementById('tabCameraMode');
   const tabPhotoMode = document.getElementById('tabPhotoMode');
@@ -819,17 +819,18 @@
     drawKokubanOverlay();
   }
 
+  // 見本画像準拠のテキスト生成（「作業前 1-6」の形式）
   function buildFreeAreaLines() {
     const type = templateType.value;
     const status = workStatusSelect.value;
-    const numStr = `${numPrefix.value}－${numSuffix.value}`;
+    const numStr = `${numPrefix.value}-${numSuffix.value}`;
     const custom = freeText.value.trim();
 
     let headerLine = '';
     if (type === 'workStatus') {
-      headerLine = `【${status}】`;
+      headerLine = status;
     } else if (type === 'statusAndNum') {
-      headerLine = `【${status}】 ${numStr}`;
+      headerLine = `${status} ${numStr}`;
     }
 
     const lines = [];
@@ -840,20 +841,20 @@
     return lines;
   }
 
-  // カラーテーマ取得ヘルパー（白地黒文字 / 緑地白文字など）
+  // カラーテーマ取得ヘルパー
   function getBoardTheme(themeKey) {
     switch (themeKey) {
       case 'white':
-        return { bg: '#ffffff', fg: '#111111', line: '#222222' };
+        return { bg: '#ffffff', fg: '#111111', outerBorder: '#111111', innerLine: '#333333' };
       case 'white_alpha':
-        return { bg: 'rgba(255, 255, 255, 0.85)', fg: '#111111', line: '#222222' };
+        return { bg: 'rgba(255, 255, 255, 0.88)', fg: '#111111', outerBorder: '#111111', innerLine: '#333333' };
       case 'black':
-        return { bg: '#222222', fg: '#ffffff', line: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: '#222222', fg: '#ffffff', outerBorder: '#ffffff', innerLine: 'rgba(255, 255, 255, 0.85)' };
       case 'green_alpha':
-        return { bg: 'rgba(30, 70, 32, 0.82)', fg: '#ffffff', line: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: 'rgba(30, 70, 32, 0.85)', fg: '#ffffff', outerBorder: '#ffffff', innerLine: 'rgba(255, 255, 255, 0.85)' };
       case 'green':
       default:
-        return { bg: '#1e4620', fg: '#ffffff', line: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: '#1e4620', fg: '#ffffff', outerBorder: '#ffffff', innerLine: 'rgba(255, 255, 255, 0.85)' };
     }
   }
 
@@ -883,30 +884,38 @@
       ctx.translate(bx, by);
     }
 
-    // 背景
+    // 1. 背景塗りつぶし
     ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, baseW, baseH);
 
-    // 外枠
-    const borderWidth = Math.max(2, baseW * 0.012);
-    ctx.strokeStyle = theme.line;
-    ctx.lineWidth = borderWidth;
-    ctx.strokeRect(borderWidth/2, borderWidth/2, baseW - borderWidth, baseH - borderWidth);
+    // 2. 見本画像準拠の二重縁取り（太い外枠 ＋ 細い内枠）
+    const outerThick = Math.max(3, baseW * 0.015);
+    const gap = Math.max(1.5, baseW * 0.006);
+    const innerThin = Math.max(1, baseW * 0.004);
 
-    const pad = baseW * 0.035;
-    const innerX = pad;
-    const innerY = pad;
-    const innerW = baseW - pad * 2;
-    const innerH = baseH - pad * 2;
+    // 外側の太い黒枠
+    ctx.strokeStyle = theme.outerBorder;
+    ctx.lineWidth = outerThick;
+    ctx.strokeRect(outerThick / 2, outerThick / 2, baseW - outerThick, baseH - outerThick);
 
-    const r1 = innerH * 0.22;
-    const r2 = innerH * 0.22;
-    const r3 = innerH * 0.56;
+    // 内側テーブルの開始座標（太枠＋白い隙間分を内側に配置）
+    const inset = outerThick + gap;
+    const innerX = inset;
+    const innerY = inset;
+    const innerW = baseW - inset * 2;
+    const innerH = baseH - inset * 2;
 
-    ctx.lineWidth = Math.max(1, baseW * 0.005);
-    ctx.strokeStyle = theme.line;
+    // 内側テーブルの外周細線
+    ctx.strokeStyle = theme.innerLine;
+    ctx.lineWidth = innerThin;
+    ctx.strokeRect(innerX, innerY, innerW, innerH);
 
-    // 横罫線
+    // 行の高さ（見本画像に合わせて上部2行をスリムに、下部自由枠を広く）
+    const r1 = innerH * 0.165; // 工事名
+    const r2 = innerH * 0.165; // 建物名
+    const r3 = innerH * 0.670; // 自由記載枠
+
+    // 横罫線（2本）
     ctx.beginPath();
     ctx.moveTo(innerX, innerY + r1);
     ctx.lineTo(innerX + innerW, innerY + r1);
@@ -917,23 +926,24 @@
     ctx.lineTo(innerX + innerW, innerY + r1 + r2);
     ctx.stroke();
 
-    // 縦罫線
-    const labelW = innerW * 0.26;
+    // 縦罫線（見本画像に合わせて左ラベル幅を約20%に設定）
+    const labelW = innerW * 0.20;
     ctx.beginPath();
     ctx.moveTo(innerX + labelW, innerY);
     ctx.lineTo(innerX + labelW, innerY + r1 + r2);
     ctx.stroke();
 
-    // テキスト描画
+    // 3. テキスト描画（細身でスッキリしたゴシック体）
     ctx.fillStyle = theme.fg;
     ctx.textBaseline = 'middle';
-    const baseFontSize = Math.max(11, baseW * 0.052);
+    const fontFamily = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif';
+    const baseFontSize = Math.max(11, baseW * 0.046);
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
       if (!text) return;
       const fontSize = baseFontSize * fontScale;
-      ctx.font = `bold ${fontSize}px sans-serif`;
-      const margin = w * 0.05;
+      ctx.font = `500 ${fontSize}px ${fontFamily}`;
+      const margin = baseW * 0.018;
       const maxWidth = w - margin * 2;
 
       let drawX = x + margin;
@@ -943,28 +953,32 @@
       } else {
         ctx.textAlign = 'left';
       }
-      ctx.fillText(text, drawX, y + h / 2, maxWidth);
+      ctx.fillText(text, drawX, y + h / 2 + fontSize * 0.04, maxWidth);
     }
 
-    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.9);
-    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 1.0);
+    // 1段目：工事名
+    drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.92);
+    drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 0.96);
 
-    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.9);
-    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 1.0);
+    // 2段目：建物名
+    drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.92);
+    drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 0.96);
 
+    // 3段目：自由記載枠（左上に少し大きめの文字で配置）
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
-    const lineHeight = baseFontSize * 1.32;
+    const lineHeight = baseFontSize * 1.45;
+    const leftPad = baseW * 0.018;
     ctx.textAlign = 'left';
 
     freeLines.forEach((line, idx) => {
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
-      const fSize = isTemplateHeader ? baseFontSize * 1.12 : baseFontSize * 0.96;
-      ctx.font = `bold ${fSize}px sans-serif`;
+      const fSize = isTemplateHeader ? baseFontSize * 1.24 : baseFontSize * 1.05;
+      ctx.font = `500 ${fSize}px ${fontFamily}`;
 
-      const ly = freeTop + (r3 * 0.22) + (idx * lineHeight);
-      if (ly < freeTop + r3 - baseFontSize * 0.25) {
-        ctx.fillText(line, innerX + innerW * 0.04, ly, innerW * 0.92);
+      const ly = freeTop + (fSize * 0.85) + (idx * lineHeight);
+      if (ly < freeTop + r3 - fSize * 0.3) {
+        ctx.fillText(line, innerX + leftPad, ly, innerW - leftPad * 2);
       }
     });
 
