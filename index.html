@@ -437,13 +437,13 @@
         <button type="button" id="resetBtn" class="btn-reset">履歴をリセット</button>
       </div>
 
-      <!-- 項目1：工事名 -->
+      <!-- 項目1：工事名（デフォルト：LED工事） -->
       <div class="form-group">
         <label for="projectName">① 工事名</label>
-        <input type="text" id="projectName" placeholder="例：〇〇マンション改修工事">
+        <input type="text" id="projectName" placeholder="例：LED工事">
       </div>
       
-      <!-- 項目2：建物名 -->
+      <!-- 項目2：建物名（デフォルト：空欄） -->
       <div class="form-group">
         <label for="buildingName">② 建物名</label>
         <input type="text" id="buildingName" placeholder="例：A棟 / 本館">
@@ -485,10 +485,10 @@
         </div>
 
         <label for="freeText" style="font-size:0.76rem;">自由記載欄（テンプレの後ろ／または単体で表示されます）</label>
-        <textarea id="freeText" placeholder="例：外壁補修状況 / 自由メモ"></textarea>
+        <textarea id="freeText" placeholder="例：照明器具交換状況 / 自由メモ"></textarea>
       </div>
 
-      <!-- 黒板デザイン微調整 -->
+      <!-- 黒板デザイン微調整（白地・黒文字がデフォルト） -->
       <div class="row">
         <div class="form-group">
           <label for="boardSize">黒板の大きさ</label>
@@ -502,9 +502,11 @@
         <div class="form-group">
           <label for="boardColor">黒板の色</label>
           <select id="boardColor">
-            <option value="#1e4620" selected>深緑（標準）</option>
-            <option value="#222222">黒</option>
-            <option value="rgba(30, 70, 32, 0.82)">半透明（深緑）</option>
+            <option value="white" selected>白（黒文字・標準）</option>
+            <option value="white_alpha">白半透明（黒文字）</option>
+            <option value="green">深緑（白文字）</option>
+            <option value="black">黒（白文字）</option>
+            <option value="green_alpha">深緑半透明（白文字）</option>
           </select>
         </div>
       </div>
@@ -515,7 +517,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v5';
+  const STORAGE_KEY = 'kokuban_tool_history_v6';
 
   const tabCameraMode = document.getElementById('tabCameraMode');
   const tabPhotoMode = document.getElementById('tabPhotoMode');
@@ -571,19 +573,19 @@
   ];
 
   const defaultValues = {
-    projectName: '〇〇改修工事',
-    buildingName: 'A棟',
+    projectName: 'LED工事',
+    buildingName: '',
     templateType: 'statusAndNum',
     workStatusSelect: '作業前',
     numPrefix: '1',
     numSuffix: '1',
     freeText: '',
     boardSize: '0.36',
-    boardColor: '#1e4620'
+    boardColor: 'white'
   };
 
   let currentMode = 'camera';
-  let boardRotation = 90; // デフォルトは横向き撮影用（90度回転）
+  let boardRotation = 90;
   let loadedImage = null;
   let cameraStream = null;
   let facingMode = 'environment';
@@ -838,6 +840,23 @@
     return lines;
   }
 
+  // カラーテーマ取得ヘルパー（白地黒文字 / 緑地白文字など）
+  function getBoardTheme(themeKey) {
+    switch (themeKey) {
+      case 'white':
+        return { bg: '#ffffff', fg: '#111111', line: '#222222' };
+      case 'white_alpha':
+        return { bg: 'rgba(255, 255, 255, 0.85)', fg: '#111111', line: '#222222' };
+      case 'black':
+        return { bg: '#222222', fg: '#ffffff', line: 'rgba(255, 255, 255, 0.85)' };
+      case 'green_alpha':
+        return { bg: 'rgba(30, 70, 32, 0.82)', fg: '#ffffff', line: 'rgba(255, 255, 255, 0.85)' };
+      case 'green':
+      default:
+        return { bg: '#1e4620', fg: '#ffffff', line: 'rgba(255, 255, 255, 0.85)' };
+    }
+  }
+
   function drawKokubanOverlay() {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const minSide = Math.min(canvas.width, canvas.height);
@@ -854,6 +873,8 @@
 
     currentBoardRect = { x: bx, y: by, w: dispW, h: dispH };
 
+    const theme = getBoardTheme(document.getElementById('boardColor').value);
+
     ctx.save();
     if (boardRotation === 90) {
       ctx.translate(bx + dispW, by);
@@ -862,12 +883,13 @@
       ctx.translate(bx, by);
     }
 
-    const bgColor = document.getElementById('boardColor').value;
-    ctx.fillStyle = bgColor;
+    // 背景
+    ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, baseW, baseH);
 
+    // 外枠
     const borderWidth = Math.max(2, baseW * 0.012);
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = theme.line;
     ctx.lineWidth = borderWidth;
     ctx.strokeRect(borderWidth/2, borderWidth/2, baseW - borderWidth, baseH - borderWidth);
 
@@ -882,8 +904,9 @@
     const r3 = innerH * 0.56;
 
     ctx.lineWidth = Math.max(1, baseW * 0.005);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = theme.line;
 
+    // 横罫線
     ctx.beginPath();
     ctx.moveTo(innerX, innerY + r1);
     ctx.lineTo(innerX + innerW, innerY + r1);
@@ -894,13 +917,15 @@
     ctx.lineTo(innerX + innerW, innerY + r1 + r2);
     ctx.stroke();
 
+    // 縦罫線
     const labelW = innerW * 0.26;
     ctx.beginPath();
     ctx.moveTo(innerX + labelW, innerY);
     ctx.lineTo(innerX + labelW, innerY + r1 + r2);
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
+    // テキスト描画
+    ctx.fillStyle = theme.fg;
     ctx.textBaseline = 'middle';
     const baseFontSize = Math.max(11, baseW * 0.052);
 
@@ -1029,7 +1054,7 @@
 
   function saveCanvasImage() {
     const link = document.createElement('a');
-    const bName = document.getElementById('buildingName').value.trim() || 'photo';
+    const bName = document.getElementById('buildingName').value.trim() || 'LED工事';
     const type = templateType.value;
     const seqTag = (type === 'statusAndNum')
       ? `_${workStatusSelect.value}_${numPrefix.value}-${numSuffix.value}`
