@@ -206,11 +206,6 @@
     max-height: 75vh;
     height: auto;
     display: none;
-    cursor: grab;
-  }
-
-  canvas:active {
-    cursor: grabbing;
   }
 
   .camera-controls {
@@ -425,7 +420,7 @@
         <button type="button" id="shutterBtn" class="btn btn-shutter">📸 撮影して保存</button>
       </div>
 
-      <p class="hint">※画面上の黒板を指やマウスでドラッグすると好きな位置へ移動できます</p>
+      <p class="hint">※小黒板は「左下（横持ち時の左下）」に自動固定されます（iPhoneは共有メニューから「画像を保存」を選択）</p>
     </div>
   </div>
 
@@ -493,10 +488,9 @@
         <div class="form-group">
           <label for="boardSize">黒板の大きさ</label>
           <select id="boardSize">
-            <option value="0.25">極小（25%）</option>
-            <option value="0.30">小（30%）</option>
-            <option value="0.36" selected>中（36%）</option>
-            <option value="0.45">大（45%）</option>
+            <option value="0.24">小（約24%）</option>
+            <option value="0.28" selected>標準（約28%・見本準拠）</option>
+            <option value="0.34">大（約34%）</option>
           </select>
         </div>
         <div class="form-group">
@@ -517,7 +511,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v7';
+  const STORAGE_KEY = 'kokuban_tool_history_v8';
 
   const tabCameraMode = document.getElementById('tabCameraMode');
   const tabPhotoMode = document.getElementById('tabPhotoMode');
@@ -540,7 +534,6 @@
   const resetBtn = document.getElementById('resetBtn');
   const deviceModeBadge = document.getElementById('deviceModeBadge');
 
-  // テンプレ関連要素
   const templateType = document.getElementById('templateType');
   const workStatusArea = document.getElementById('workStatusArea');
   const workStatusSelect = document.getElementById('workStatusSelect');
@@ -550,7 +543,6 @@
   const autoIncBadge = document.getElementById('autoIncBadge');
   const freeText = document.getElementById('freeText');
 
-  // 数字プルダウンの生成（前：1〜10、後ろ：1〜20、デフォルト 1-1）
   for (let i = 1; i <= 10; i++) {
     const opt = document.createElement('option');
     opt.value = i;
@@ -580,7 +572,7 @@
     numPrefix: '1',
     numSuffix: '1',
     freeText: '',
-    boardSize: '0.36',
+    boardSize: '0.28',
     boardColor: 'white'
   };
 
@@ -590,11 +582,6 @@
   let cameraStream = null;
   let facingMode = 'environment';
   let animationFrameId = null;
-
-  let boardPos = { x: 0.04, y: 0.58 };
-  let isDragging = false;
-  let dragOffset = { x: 0, y: 0 };
-  let currentBoardRect = { x: 0, y: 0, w: 0, h: 0 };
 
   function updateDeviceBadge() {
     deviceModeBadge.textContent = window.innerWidth >= 768 ? 'PC表示（2画面）' : 'スマホ表示（縦画面）';
@@ -634,16 +621,13 @@
       el.value = savedData[id] !== undefined ? savedData[id] : defaultValues[id];
     });
 
-    if (savedData.boardPos) {
-      boardPos = savedData.boardPos;
-    }
     const initRot = savedData.boardRotation !== undefined ? savedData.boardRotation : 90;
     setBoardRotation(initRot, false);
     updateTemplateUI();
   }
 
   function saveHistory() {
-    const dataToSave = { boardPos, boardRotation };
+    const dataToSave = { boardRotation };
     saveFieldIds.forEach(id => {
       dataToSave[id] = document.getElementById(id).value;
     });
@@ -655,7 +639,6 @@
   resetBtn.addEventListener('click', () => {
     if (!confirm('保存されている入力履歴を初期状態に戻しますか？')) return;
     localStorage.removeItem(STORAGE_KEY);
-    boardPos = { x: 0.04, y: 0.58 };
     setBoardRotation(90, false);
     loadHistory();
     if (currentMode === 'photo') drawPhotoFrame();
@@ -819,7 +802,6 @@
     drawKokubanOverlay();
   }
 
-  // 見本画像準拠のテキスト生成（「作業前 1-6」の形式）
   function buildFreeAreaLines() {
     const type = templateType.value;
     const status = workStatusSelect.value;
@@ -841,7 +823,6 @@
     return lines;
   }
 
-  // カラーテーマ取得ヘルパー
   function getBoardTheme(themeKey) {
     switch (themeKey) {
       case 'white':
@@ -858,29 +839,34 @@
     }
   }
 
+  // --- 小黒板の描画処理（見本画像準拠サイズ＆左下固定） ---
   function drawKokubanOverlay() {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
-    const minSide = Math.min(canvas.width, canvas.height);
-    const baseW = minSide * (scaleRatio * 1.45);
-    const baseH = baseW * 0.72;
+    const longSide = Math.max(canvas.width, canvas.height);
 
-    const dispW = (boardRotation === 90) ? baseH : baseW;
-    const dispH = (boardRotation === 90) ? baseW : baseH;
+    // 見本画像（1024x768 に対して黒板 290x218 -> 長辺の約28.3%、縦横比 4:3 = 0.75）に準拠
+    const baseW = longSide * scaleRatio;
+    const baseH = baseW * 0.75;
 
-    let bx = boardPos.x * canvas.width;
-    let by = boardPos.y * canvas.height;
-    bx = Math.max(0, Math.min(canvas.width - dispW, bx));
-    by = Math.max(0, Math.min(canvas.height - dispH, by));
-
-    currentBoardRect = { x: bx, y: by, w: dispW, h: dispH };
+    // 端からの余白（見本画像に準拠し、長辺の約1.0%の余白）
+    const edgeMargin = Math.max(4, longSide * 0.01);
 
     const theme = getBoardTheme(document.getElementById('boardColor').value);
 
     ctx.save();
     if (boardRotation === 90) {
-      ctx.translate(bx + dispW, by);
+      // スマホを左に90度傾けて横向きに構えたときの「左下」は、
+      // 縦長画面の「右下（x = canvas.width - edgeMargin, y = canvas.height - edgeMargin）」になる
+      const anchorX = canvas.width - edgeMargin;
+      const anchorY = canvas.height - edgeMargin;
+      ctx.translate(anchorX, anchorY);
       ctx.rotate(Math.PI / 2);
+      // 回転後、元のローカル座標 (0,0)-(baseW,baseH) を配置するため (-baseW, 0) へ移動
+      ctx.translate(-baseW, 0);
     } else {
+      // 通常（正位置）のときの「左下」
+      const bx = edgeMargin;
+      const by = canvas.height - baseH - edgeMargin;
       ctx.translate(bx, by);
     }
 
@@ -888,34 +874,30 @@
     ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, baseW, baseH);
 
-    // 2. 見本画像準拠の二重縁取り（太い外枠 ＋ 細い内枠）
-    const outerThick = Math.max(3, baseW * 0.015);
+    // 2. 見本画像準拠の二重縁取り（外側の太黒枠 ＋ 白い隙間 ＋ 内側の細黒枠）
+    const outerThick = Math.max(2.5, baseW * 0.015);
     const gap = Math.max(1.5, baseW * 0.006);
     const innerThin = Math.max(1, baseW * 0.004);
 
-    // 外側の太い黒枠
     ctx.strokeStyle = theme.outerBorder;
     ctx.lineWidth = outerThick;
     ctx.strokeRect(outerThick / 2, outerThick / 2, baseW - outerThick, baseH - outerThick);
 
-    // 内側テーブルの開始座標（太枠＋白い隙間分を内側に配置）
     const inset = outerThick + gap;
     const innerX = inset;
     const innerY = inset;
     const innerW = baseW - inset * 2;
     const innerH = baseH - inset * 2;
 
-    // 内側テーブルの外周細線
     ctx.strokeStyle = theme.innerLine;
     ctx.lineWidth = innerThin;
     ctx.strokeRect(innerX, innerY, innerW, innerH);
 
-    // 行の高さ（見本画像に合わせて上部2行をスリムに、下部自由枠を広く）
-    const r1 = innerH * 0.165; // 工事名
-    const r2 = innerH * 0.165; // 建物名
-    const r3 = innerH * 0.670; // 自由記載枠
+    // 行の高さ（上部2行：各16.5% / 下部自由枠：67.0%）
+    const r1 = innerH * 0.165;
+    const r2 = innerH * 0.165;
+    const r3 = innerH * 0.670;
 
-    // 横罫線（2本）
     ctx.beginPath();
     ctx.moveTo(innerX, innerY + r1);
     ctx.lineTo(innerX + innerW, innerY + r1);
@@ -926,18 +908,18 @@
     ctx.lineTo(innerX + innerW, innerY + r1 + r2);
     ctx.stroke();
 
-    // 縦罫線（見本画像に合わせて左ラベル幅を約20%に設定）
+    // 縦罫線（左ラベル列幅 20%）
     const labelW = innerW * 0.20;
     ctx.beginPath();
     ctx.moveTo(innerX + labelW, innerY);
     ctx.lineTo(innerX + labelW, innerY + r1 + r2);
     ctx.stroke();
 
-    // 3. テキスト描画（細身でスッキリしたゴシック体）
+    // 3. テキスト描画
     ctx.fillStyle = theme.fg;
     ctx.textBaseline = 'middle';
     const fontFamily = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif';
-    const baseFontSize = Math.max(11, baseW * 0.046);
+    const baseFontSize = Math.max(10, baseW * 0.046);
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0) {
       if (!text) return;
@@ -956,15 +938,12 @@
       ctx.fillText(text, drawX, y + h / 2 + fontSize * 0.04, maxWidth);
     }
 
-    // 1段目：工事名
     drawCellText('工事名', innerX, innerY, labelW, r1, 'center', 0.92);
     drawCellText(document.getElementById('projectName').value, innerX + labelW, innerY, innerW - labelW, r1, 'left', 0.96);
 
-    // 2段目：建物名
     drawCellText('建物名', innerX, innerY + r1, labelW, r2, 'center', 0.92);
     drawCellText(document.getElementById('buildingName').value, innerX + labelW, innerY + r1, innerW - labelW, r2, 'left', 0.96);
 
-    // 3段目：自由記載枠（左上に少し大きめの文字で配置）
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
     const lineHeight = baseFontSize * 1.45;
@@ -985,70 +964,6 @@
     ctx.restore();
   }
 
-  function getCanvasCoords(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-      x: (clientX - rect.left) * scaleX,
-      y: (clientY - rect.top) * scaleY
-    };
-  }
-
-  function handleStart(clientX, clientY) {
-    if (canvas.style.display === 'none') return;
-    const pos = getCanvasCoords(clientX, clientY);
-    if (
-      pos.x >= currentBoardRect.x &&
-      pos.x <= currentBoardRect.x + currentBoardRect.w &&
-      pos.y >= currentBoardRect.y &&
-      pos.y <= currentBoardRect.y + currentBoardRect.h
-    ) {
-      isDragging = true;
-      dragOffset.x = pos.x - currentBoardRect.x;
-      dragOffset.y = pos.y - currentBoardRect.y;
-    }
-  }
-
-  function handleMove(clientX, clientY) {
-    if (!isDragging) return;
-    const pos = getCanvasCoords(clientX, clientY);
-    const newX = pos.x - dragOffset.x;
-    const newY = pos.y - dragOffset.y;
-    boardPos.x = newX / canvas.width;
-    boardPos.y = newY / canvas.height;
-    if (currentMode === 'photo') drawPhotoFrame();
-  }
-
-  function handleEnd() {
-    if (isDragging) {
-      isDragging = false;
-      saveHistory();
-    }
-  }
-
-  canvas.addEventListener('mousedown', e => handleStart(e.clientX, e.clientY));
-  window.addEventListener('mousemove', e => handleMove(e.clientX, e.clientY));
-  window.addEventListener('mouseup', handleEnd);
-
-  canvas.addEventListener('touchstart', e => {
-    if (e.touches.length === 1) {
-      const touch = e.touches[0];
-      handleStart(touch.clientX, touch.clientY);
-      if (isDragging) e.preventDefault();
-    }
-  }, { passive: false });
-
-  window.addEventListener('touchmove', e => {
-    if (isDragging && e.touches.length === 1) {
-      const touch = e.touches[0];
-      handleMove(touch.clientX, touch.clientY);
-      e.preventDefault();
-    }
-  }, { passive: false });
-
-  window.addEventListener('touchend', handleEnd);
-
   function incrementNumberIfEnabled() {
     if (templateType.value !== 'statusAndNum') return;
 
@@ -1066,20 +981,50 @@
     if (currentMode === 'photo') drawPhotoFrame();
   }
 
+  // --- 保存・シャッター処理（方法A：iPhone等でWeb Share APIによる「画像を保存」メニューを直接起動） ---
   function saveCanvasImage() {
-    const link = document.createElement('a');
     const bName = document.getElementById('buildingName').value.trim() || 'LED工事';
     const type = templateType.value;
     const seqTag = (type === 'statusAndNum')
       ? `_${workStatusSelect.value}_${numPrefix.value}-${numSuffix.value}`
       : (type === 'workStatus' ? `_${workStatusSelect.value}` : '');
     const timeStr = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+    const fileName = `${bName}${seqTag}_${timeStr}.jpg`;
 
-    link.download = `${bName}${seqTag}_${timeStr}.jpg`;
-    link.href = canvas.toDataURL('image/jpeg', 0.92);
-    link.click();
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const file = new File([blob], fileName, { type: 'image/jpeg' });
 
-    incrementNumberIfEnabled();
+      // モバイル端末（iPhone / Android）でファイル共有（Web Share API）が使える場合は共有シートを開く
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: fileName
+          });
+          // 共有完了（または保存選択）後に連番を+1する
+          incrementNumberIfEnabled();
+          return;
+        } catch (err) {
+          // ユーザーが共有メニューを「キャンセル（×）」で閉じた場合は連番を進めず終了
+          if (err.name === 'AbortError') {
+            return;
+          }
+          // その他のエラー時は通常のダウンロード処理へフォールバック
+        }
+      }
+
+      // PCや共有API非対応ブラウザの場合は従来のファイルダウンロードを実行
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = fileName;
+      link.href = url;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      incrementNumberIfEnabled();
+    }, 'image/jpeg', 0.92);
   }
 
   downloadBtn.addEventListener('click', () => {
