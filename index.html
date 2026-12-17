@@ -101,41 +101,6 @@
     color: #fff;
   }
 
-  /* 黒板向き切替バー */
-  .orientation-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: #f8f9fa;
-    padding: 6px 10px;
-    border-radius: 6px;
-    border: 1px solid #e0e0e0;
-    margin-bottom: 10px;
-    font-size: 0.82rem;
-    font-weight: bold;
-  }
-
-  .orient-btns {
-    display: flex;
-    gap: 6px;
-  }
-
-  .orient-btn {
-    padding: 5px 10px;
-    border: 1px solid #0066cc;
-    background: #fff;
-    color: #0066cc;
-    border-radius: 4px;
-    font-size: 0.8rem;
-    font-weight: bold;
-    cursor: pointer;
-  }
-
-  .orient-btn.active {
-    background: #0066cc;
-    color: #fff;
-  }
-
   .form-group {
     margin-bottom: 10px;
   }
@@ -389,15 +354,6 @@
         <button type="button" class="tab-btn" id="tabPhotoMode">📁 アルバムから選択</button>
       </div>
 
-      <!-- 小黒板の向き切替 -->
-      <div class="orientation-bar">
-        <span>持ち方・向き：</span>
-        <div class="orient-btns">
-          <button type="button" class="orient-btn active" id="btnBoardRotated">横持ち（90°回転）</button>
-          <button type="button" class="orient-btn" id="btnBoardNormal">縦持ち（そのまま）</button>
-        </div>
-      </div>
-
       <div id="cameraErrorBox" class="error-box"></div>
 
       <!-- 写真選択モード用UI -->
@@ -420,7 +376,7 @@
         <button type="button" id="shutterBtn" class="btn btn-shutter">📸 撮影して保存</button>
       </div>
 
-      <p class="hint">※保存解像度：最大1280px ／ 黒板は左下に余白なしで合成されます</p>
+      <p class="hint">※保存サイズ：960×1280（縦持ち標準・黒板右下余白なし）</p>
     </div>
   </div>
 
@@ -488,9 +444,9 @@
         <div class="form-group">
           <label for="boardSize">黒板の大きさ</label>
           <select id="boardSize">
-            <option value="0.24">小（約24%）</option>
-            <option value="0.28" selected>標準（約28%・見本準拠）</option>
-            <option value="0.34">大（約34%）</option>
+            <option value="0.34">小（約34%）</option>
+            <option value="0.40" selected>標準（約40%）</option>
+            <option value="0.48">大（約48%）</option>
           </select>
         </div>
         <div class="form-group">
@@ -511,13 +467,12 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v10';
-  const MAX_LONG_SIDE = 1280;
+  const STORAGE_KEY = 'kokuban_tool_history_v11';
+  const OUT_PORTRAIT_W = 960;
+  const OUT_PORTRAIT_H = 1280;
 
   const tabCameraMode = document.getElementById('tabCameraMode');
   const tabPhotoMode = document.getElementById('tabPhotoMode');
-  const btnBoardNormal = document.getElementById('btnBoardNormal');
-  const btnBoardRotated = document.getElementById('btnBoardRotated');
 
   const photoSelectArea = document.getElementById('photoSelectArea');
   const cameraControls = document.getElementById('cameraControls');
@@ -573,12 +528,11 @@
     numPrefix: '1',
     numSuffix: '1',
     freeText: '',
-    boardSize: '0.28',
+    boardSize: '0.40',
     boardColor: 'white'
   };
 
   let currentMode = 'camera';
-  let boardRotation = 90;
   let loadedImage = null;
   let cameraStream = null;
   let facingMode = 'environment';
@@ -621,14 +575,11 @@
       const el = document.getElementById(id);
       el.value = savedData[id] !== undefined ? savedData[id] : defaultValues[id];
     });
-
-    const initRot = savedData.boardRotation !== undefined ? savedData.boardRotation : 90;
-    setBoardRotation(initRot, false);
     updateTemplateUI();
   }
 
   function saveHistory() {
-    const dataToSave = { boardRotation };
+    const dataToSave = {};
     saveFieldIds.forEach(id => {
       dataToSave[id] = document.getElementById(id).value;
     });
@@ -640,26 +591,9 @@
   resetBtn.addEventListener('click', () => {
     if (!confirm('保存されている入力履歴を初期状態に戻しますか？')) return;
     localStorage.removeItem(STORAGE_KEY);
-    setBoardRotation(90, false);
     loadHistory();
     if (currentMode === 'photo') drawPhotoFrame();
   });
-
-  function setBoardRotation(deg, shouldSave = true) {
-    boardRotation = deg;
-    if (boardRotation === 90) {
-      btnBoardRotated.classList.add('active');
-      btnBoardNormal.classList.remove('active');
-    } else {
-      btnBoardNormal.classList.add('active');
-      btnBoardRotated.classList.remove('active');
-    }
-    if (shouldSave) saveHistory();
-    if (currentMode === 'photo') drawPhotoFrame();
-  }
-
-  btnBoardRotated.addEventListener('click', () => setBoardRotation(90));
-  btnBoardNormal.addEventListener('click', () => setBoardRotation(0));
 
   loadHistory();
 
@@ -720,7 +654,7 @@
         video: {
           facingMode: facingMode,
           width: { ideal: 1280 },
-          height: { ideal: 720 }
+          height: { ideal: 960 }
         },
         audio: false
       };
@@ -759,17 +693,36 @@
     startCamera();
   });
 
+  // アスペクト比を維持しつつ中央クロップ（cover）でキャンバスに描画
+  function drawSourceCover(targetCtx, source, srcW, srcH, dstW, dstH) {
+    const srcRatio = srcW / srcH;
+    const dstRatio = dstW / dstH;
+    let sx = 0, sy = 0, sw = srcW, sh = srcH;
+
+    if (srcRatio > dstRatio) {
+      sw = srcH * dstRatio;
+      sx = (srcW - sw) / 2;
+    } else if (srcRatio < dstRatio) {
+      sh = srcW / dstRatio;
+      sy = (srcH - sh) / 2;
+    }
+    targetCtx.drawImage(source, sx, sy, sw, sh, 0, 0, dstW, dstH);
+  }
+
   function renderCameraLoop() {
     if (currentMode !== 'camera' || !cameraStream) return;
     if (video.readyState >= 2) {
-      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+      const isPortrait = video.videoHeight >= video.videoWidth;
+      const targetW = isPortrait ? OUT_PORTRAIT_W : OUT_PORTRAIT_H;
+      const targetH = isPortrait ? OUT_PORTRAIT_H : OUT_PORTRAIT_W;
+
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const isPortrait = canvas.height > canvas.width;
-      drawKokubanOverlay(ctx, canvas.width, canvas.height, boardRotation === 90 && isPortrait);
+      drawSourceCover(ctx, video, video.videoWidth, video.videoHeight, canvas.width, canvas.height);
+      drawKokubanOverlay(ctx, canvas.width, canvas.height);
     }
     animationFrameId = requestAnimationFrame(renderCameraLoop);
   }
@@ -795,14 +748,17 @@
 
   function drawPhotoFrame() {
     if (!loadedImage || currentMode !== 'photo') return;
-    if (canvas.width !== loadedImage.width || canvas.height !== loadedImage.height) {
-      canvas.width = loadedImage.width;
-      canvas.height = loadedImage.height;
+    const isPortrait = loadedImage.height >= loadedImage.width;
+    const targetW = isPortrait ? OUT_PORTRAIT_W : OUT_PORTRAIT_H;
+    const targetH = isPortrait ? OUT_PORTRAIT_H : OUT_PORTRAIT_W;
+
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(loadedImage, 0, 0, canvas.width, canvas.height);
-    const isPortrait = canvas.height > canvas.width;
-    drawKokubanOverlay(ctx, canvas.width, canvas.height, boardRotation === 90 && isPortrait);
+    drawSourceCover(ctx, loadedImage, loadedImage.width, loadedImage.height, canvas.width, canvas.height);
+    drawKokubanOverlay(ctx, canvas.width, canvas.height);
   }
 
   function buildFreeAreaLines() {
@@ -842,33 +798,20 @@
     }
   }
 
-  // --- 小黒板の描画処理（余白0・左下配置・90度回転対応） ---
-  function drawKokubanOverlay(targetCtx, targetW, targetH, isRotated) {
+  // --- 小黒板の描画処理（正位置・右下余白なし） ---
+  function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
-    const longSide = Math.max(targetW, targetH);
-
-    // 長辺を基準にサイズ決定
-    const baseW = longSide * scaleRatio;
+    const baseW = targetW * scaleRatio;
     const baseH = baseW * 0.75;
 
-    // 余白なし（0px）
-    const edgeMargin = 0;
+    // 右下隅に余白なしで配置
+    const bx = targetW - baseW;
+    const by = targetH - baseH;
 
     const theme = getBoardTheme(document.getElementById('boardColor').value);
 
     targetCtx.save();
-    if (isRotated) {
-      // スマホを左に90度傾けて横向きに構えたときの「左下」＝ 縦画面の「左下隅（x = 0, y = targetH）」
-      // 横向きに構えた人の目線から正しく読めるように時計回り90度回転
-      targetCtx.translate(edgeMargin + baseH, targetH - edgeMargin);
-      targetCtx.rotate(Math.PI / 2);
-      targetCtx.translate(-baseW, 0);
-    } else {
-      // 縦持ち（そのまま）の「左下隅」
-      const bx = edgeMargin;
-      const by = targetH - baseH - edgeMargin;
-      targetCtx.translate(bx, by);
-    }
+    targetCtx.translate(bx, by);
 
     // 1. 背景塗りつぶし
     targetCtx.fillStyle = theme.bg;
@@ -981,31 +924,6 @@
     if (currentMode === 'photo') drawPhotoFrame();
   }
 
-  // --- 保存用キャンバス生成（長辺1280pxにリサイズ・余白なし合成） ---
-  function createExportCanvas() {
-    const source = (currentMode === 'camera') ? video : loadedImage;
-    const srcW = (currentMode === 'camera') ? video.videoWidth : loadedImage.width;
-    const srcH = (currentMode === 'camera') ? video.videoHeight : loadedImage.height;
-
-    const longSide = Math.max(srcW, srcH);
-    const scale = longSide > MAX_LONG_SIDE ? (MAX_LONG_SIDE / longSide) : 1;
-
-    const outW = Math.round(srcW * scale);
-    const outH = Math.round(srcH * scale);
-
-    const exportCanvas = document.createElement('canvas');
-    exportCanvas.width = outW;
-    exportCanvas.height = outH;
-    const eCtx = exportCanvas.getContext('2d');
-
-    eCtx.drawImage(source, 0, 0, outW, outH);
-
-    const isPortrait = outH > outW;
-    drawKokubanOverlay(eCtx, outW, outH, boardRotation === 90 && isPortrait);
-
-    return exportCanvas;
-  }
-
   // --- 保存・シャッター処理 ---
   function saveCanvasImage() {
     const bName = document.getElementById('buildingName').value.trim() || 'LED工事';
@@ -1016,9 +934,7 @@
     const timeStr = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
     const fileName = `${bName}${seqTag}_${timeStr}.jpg`;
 
-    const exportCanvas = createExportCanvas();
-
-    exportCanvas.toBlob(async (blob) => {
+    canvas.toBlob(async (blob) => {
       if (!blob) return;
       const file = new File([blob], fileName, { type: 'image/jpeg' });
 
