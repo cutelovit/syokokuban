@@ -391,10 +391,10 @@
 
       <!-- 小黒板の向き切替 -->
       <div class="orientation-bar">
-        <span>撮影の向き：</span>
+        <span>持ち方・向き：</span>
         <div class="orient-btns">
-          <button type="button" class="orient-btn active" id="btnBoardRotated">横向き撮影用（自動横保存）</button>
-          <button type="button" class="orient-btn" id="btnBoardNormal">通常（縦持ち用）</button>
+          <button type="button" class="orient-btn active" id="btnBoardRotated">横持ち（90°回転）</button>
+          <button type="button" class="orient-btn" id="btnBoardNormal">縦持ち（そのまま）</button>
         </div>
       </div>
 
@@ -420,7 +420,7 @@
         <button type="button" id="shutterBtn" class="btn btn-shutter">📸 撮影して保存</button>
       </div>
 
-      <p class="hint">※「横向き撮影用」はスマホを左に90°倒して撮影すると、画面回転OFFのまま横長画像＆左下余白なしで保存されます</p>
+      <p class="hint">※保存解像度：最大1280px ／ 黒板は左下に余白なしで合成されます</p>
     </div>
   </div>
 
@@ -511,7 +511,8 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'kokuban_tool_history_v9';
+  const STORAGE_KEY = 'kokuban_tool_history_v10';
+  const MAX_LONG_SIDE = 1280;
 
   const tabCameraMode = document.getElementById('tabCameraMode');
   const tabPhotoMode = document.getElementById('tabPhotoMode');
@@ -718,8 +719,8 @@
       const constraints = {
         video: {
           facingMode: facingMode,
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
         },
         audio: false
       };
@@ -841,12 +842,12 @@
     }
   }
 
-  // --- 小黒板の描画処理（余白0・左下固定・任意のCanvasコンテキスト対応） ---
-  function drawKokubanOverlay(targetCtx, targetW, targetH, isRotatedPreview) {
+  // --- 小黒板の描画処理（余白0・左下配置・90度回転対応） ---
+  function drawKokubanOverlay(targetCtx, targetW, targetH, isRotated) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const longSide = Math.max(targetW, targetH);
 
-    // 長辺を基準にサイズ決定（縦持ちプレビュー時も保存後の横長画像と完全一致する大きさ）
+    // 長辺を基準にサイズ決定
     const baseW = longSide * scaleRatio;
     const baseH = baseW * 0.75;
 
@@ -856,13 +857,14 @@
     const theme = getBoardTheme(document.getElementById('boardColor').value);
 
     targetCtx.save();
-    if (isRotatedPreview) {
+    if (isRotated) {
       // スマホを左に90度傾けて横向きに構えたときの「左下」＝ 縦画面の「左下隅（x = 0, y = targetH）」
-      targetCtx.translate(edgeMargin, targetH - edgeMargin);
+      // 横向きに構えた人の目線から正しく読めるように時計回り90度回転
+      targetCtx.translate(edgeMargin + baseH, targetH - edgeMargin);
       targetCtx.rotate(Math.PI / 2);
       targetCtx.translate(-baseW, 0);
     } else {
-      // 正位置（および保存時の回転済み横長キャンバス）での「左下隅」
+      // 縦持ち（そのまま）の「左下隅」
       const bx = edgeMargin;
       const by = targetH - baseH - edgeMargin;
       targetCtx.translate(bx, by);
@@ -979,35 +981,27 @@
     if (currentMode === 'photo') drawPhotoFrame();
   }
 
-  // --- 保存用キャンバス生成（横向き撮影用なら画像を90度回転して横長サイズで出力） ---
+  // --- 保存用キャンバス生成（長辺1280pxにリサイズ・余白なし合成） ---
   function createExportCanvas() {
     const source = (currentMode === 'camera') ? video : loadedImage;
     const srcW = (currentMode === 'camera') ? video.videoWidth : loadedImage.width;
     const srcH = (currentMode === 'camera') ? video.videoHeight : loadedImage.height;
 
+    const longSide = Math.max(srcW, srcH);
+    const scale = longSide > MAX_LONG_SIDE ? (MAX_LONG_SIDE / longSide) : 1;
+
+    const outW = Math.round(srcW * scale);
+    const outH = Math.round(srcH * scale);
+
     const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = outW;
+    exportCanvas.height = outH;
     const eCtx = exportCanvas.getContext('2d');
 
-    if (boardRotation === 90 && srcH > srcW) {
-      // スマホを左に90度傾けて撮った縦長映像を、正しい横長サイズ（幅と高さを入れ替え）に回転
-      exportCanvas.width = srcH;
-      exportCanvas.height = srcW;
+    eCtx.drawImage(source, 0, 0, outW, outH);
 
-      eCtx.save();
-      eCtx.translate(0, exportCanvas.height);
-      eCtx.rotate(-Math.PI / 2);
-      eCtx.drawImage(source, 0, 0, srcW, srcH);
-      eCtx.restore();
-
-      // 横長になったキャンバスの左下（余白0）に正位置の黒板を描画
-      drawKokubanOverlay(eCtx, exportCanvas.width, exportCanvas.height, false);
-    } else {
-      // 通常（縦持ち用）または既に横長の映像
-      exportCanvas.width = srcW;
-      exportCanvas.height = srcH;
-      eCtx.drawImage(source, 0, 0, srcW, srcH);
-      drawKokubanOverlay(eCtx, exportCanvas.width, exportCanvas.height, false);
-    }
+    const isPortrait = outH > outW;
+    drawKokubanOverlay(eCtx, outW, outH, boardRotation === 90 && isPortrait);
 
     return exportCanvas;
   }
@@ -1052,7 +1046,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 5000);
 
       incrementNumberIfEnabled();
-    }, 'image/jpeg', 0.92);
+    }, 'image/jpeg', 0.88);
   }
 
   downloadBtn.addEventListener('click', () => {
