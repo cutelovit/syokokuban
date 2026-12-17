@@ -6,7 +6,7 @@
 <title>電子小黒板 カメラ＆合成ツール</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --primary: #0066cc;
@@ -793,11 +793,11 @@
     }
   }
 
-  // --- 小黒板の描画処理（ぴろの見本と1px単位で照合・位置とサイズを完全一致） ---
+  // --- 小黒板の描画処理（細め二重枠・右下余白なし・1280x960実寸基準） ---
   function drawKokubanOverlay(targetCtx, targetW, targetH) {
     const scaleRatio = parseFloat(document.getElementById('boardSize').value);
     const baseW = targetW * scaleRatio;
-    const baseH = baseW * (279 / 373); // 基準: 373x279px
+    const baseH = baseW * (279 / 373); // 1280x960実寸基準: 373x279px
 
     // 右下隅に余白なしで配置
     const bx = targetW - baseW;
@@ -853,17 +853,17 @@
     targetCtx.lineTo(innerX + labelW, innerY + r1 + r2);
     targetCtx.stroke();
 
-    // 3. テキスト描画（ぴろの見本画像と1px単位で照合したサイズ・開始位置・ウェイト）
+    // 3. テキスト描画（1280x960実寸基準・M PLUS 1p 500ウェイトで「細すぎず太すぎない」見本の太さを再現）
     targetCtx.fillStyle = theme.fg;
     targetCtx.textBaseline = 'middle';
-    const fontFamily = '"BIZ UDPGothic", "M PLUS 1p", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif';
-    const baseFontSize = Math.max(10.5, baseW * (13.2 / 373));
+    const fontFamily = '"M PLUS 1p", "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif';
+    const baseFontSize = Math.max(11, baseW * (13.6 / 373));
 
     function drawCellText(text, x, y, w, h, align = 'left', fontScale = 1.0, yOffsetPx = 0) {
       if (!text) return;
       const fontSize = baseFontSize * fontScale;
-      targetCtx.font = `400 ${fontSize}px ${fontFamily}`;
-      const margin = baseW * (3.2 / 373); // 縦罫線から約3.2px（見本と完全一致）
+      targetCtx.font = `500 ${fontSize}px ${fontFamily}`;
+      const margin = baseW * (3.2 / 373);
       const maxWidth = w - margin * 2;
 
       let drawX = x + margin;
@@ -885,15 +885,15 @@
     const freeLines = buildFreeAreaLines();
     const freeTop = innerY + r1 + r2;
     const lineHeight = baseFontSize * 1.45;
-    const leftPad = baseW * (2.6 / 373); // 内枠左線から約2.6px（見本x=8.8pxと完全一致）
+    const leftPad = baseW * (2.6 / 373);
     targetCtx.textAlign = 'left';
 
     freeLines.forEach((line, idx) => {
       const isTemplateHeader = (idx === 0 && templateType.value !== 'none');
       const fSize = isTemplateHeader ? baseFontSize * 1.24 : baseFontSize * 1.0;
-      targetCtx.font = `400 ${fSize}px ${fontFamily}`;
+      targetCtx.font = `500 ${fSize}px ${fontFamily}`;
 
-      const ly = freeTop + (fSize * 0.72) + (idx * lineHeight); // 見本y=87.5pxと完全一致
+      const ly = freeTop + (fSize * 0.72) + (idx * lineHeight);
       if (ly < freeTop + r3 - fSize * 0.3) {
         targetCtx.fillText(line, innerX + leftPad, ly, innerW - leftPad * 2);
       }
@@ -974,8 +974,8 @@
 
   if (document.fonts && document.fonts.load) {
     Promise.all([
-      document.fonts.load('400 18px "BIZ UDPGothic"'),
-      document.fonts.load('400 18px "M PLUS 1p"')
+      document.fonts.load('500 18px "M PLUS 1p"'),
+      document.fonts.load('400 18px "BIZ UDPGothic"')
     ]).then(() => {
       if (currentMode === 'photo' && loadedImage) drawPhotoFrame();
     }).catch(() => {});
